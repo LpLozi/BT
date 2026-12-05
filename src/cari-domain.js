@@ -104,10 +104,15 @@ export function normalizeCari(raw) {
   for(const d of raw.deals) {
     if(!d.id||ids.has(d.id)||!d.title||!d.seller||!d.customer||!Array.isArray(d.entries)||!Array.isArray(d.history)) throw Error('Cari iş kaydı geçersiz.');
     ids.add(d.id); validateTerms(d.terms);
+    for(const h of d.history) {if(!h?.terms)throw Error('Cari anlaşma geçmişi geçersiz.');validateTerms(h.terms);}
     const entryIds=new Set();
     for(const e of d.entries) {
       if(!e.id||entryIds.has(e.id)||!validDate(e.date)||!['customer','cheque','clear','receipt','payout','entitlement','adjustment','reversal'].includes(e.type)) throw Error('Cari hareket kaydı geçersiz.');
       entryIds.add(e.id);
+      if(['customer','clear','entitlement','adjustment'].includes(e.type)&&!Number.isSafeInteger(e.earned)) throw Error('Cari hakediş tutarı geçersiz.');
+      if(e.type==='adjustment'&&(!Number.isSafeInteger(e.saleDelta)||!Number.isSafeInteger(e.commissionDelta)||!e.note?.trim()))throw Error('Cari düzeltmesi geçersiz.');
+      if(e.type==='cheque'&&(!validDate(e.due)||e.due<e.date))throw Error('Cari çek vadesi geçersiz.');
+      if(['clear','reversal'].includes(e.type)&&(!e.target||!d.entries.some(x=>x.id===e.target&&x.id!==e.id)))throw Error('Cari hareket bağlantısı geçersiz.');
       if(['customer','cheque','clear','receipt','payout','entitlement'].includes(e.type)&&(!Number.isSafeInteger(e.amount)||e.amount<=0)) throw Error('Cari hareket tutarı geçersiz.');
       if(['receipt','adjustment'].includes(e.type)&&(!Array.isArray(e.allocations)||e.allocations.some(a=>!a.id||!Number.isSafeInteger(a.amount))||total(e.allocations)!==(e.type==='receipt'?e.amount:e.commissionDelta))) throw Error('Cari pay dağılımı geçersiz.');
     }

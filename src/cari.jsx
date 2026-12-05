@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {emptyCari,id,day,money,amount,rate,summary,addEntry,updateDeal,validateTerms,activeEntries} from './cari-domain.js';
 import './cari.css';
 
@@ -10,6 +10,8 @@ function Stat({label,value}) {return <div className="cariStat"><span>{label}</sp
 export default function Cari({state=emptyCari,setState}) {
   const [query,setQuery]=useState(''),[seller,setSeller]=useState(''),[filter,setFilter]=useState('active'),[selected,setSelected]=useState(null),[editing,setEditing]=useState(false),[creating,setCreating]=useState(false);
   const deals=state.deals, current=deals.find(d=>d.id===selected);
+  const detailRef=useRef(null);
+  useEffect(()=>{if(selected&&window.innerWidth<=760)detailRef.current?.scrollIntoView({block:'start'});},[selected]);
   function saveDeal(deal) {setState(s=>({...s,deals:s.deals.some(d=>d.id===deal.id)?s.deals.map(d=>d.id===deal.id?deal:d):[deal,...s.deals]}));setSelected(deal.id);setEditing(false);setCreating(false)}
   const list=deals.filter(d=>{
     if(seller&&d.seller!==seller)return false;
@@ -26,7 +28,7 @@ export default function Cari({state=emptyCari,setState}) {
       <select aria-label="Satıcı filtresi" value={seller} onChange={e=>setSeller(e.target.value)}><option value="">Bütün satıcılar</option>{[...new Set(deals.map(d=>d.seller))].sort((a,b)=>a.localeCompare(b,'tr')).map(s=><option key={s}>{s}</option>)}</select>
       <select aria-label="İş durumu" value={filter} onChange={e=>setFilter(e.target.value)}><option value="active">Açık işler</option><option value="due">Komisyon ödemesi bekleyen</option><option value="cheque">Çek bekleyen</option><option value="partner">Ortağa aktarım bekleyen</option><option value="archived">Arşiv</option></select>
       <div className="cariList">{list.map(d=><button key={d.id} className={`cariListItem ${selected===d.id?'selected':''}`} onClick={()=>{setSelected(d.id);setCreating(false);setEditing(false)}}><b>{d.title}</b><span>{d.seller} → {d.customer}</span>{d.description&&<small>{d.description}</small>}</button>)}{!list.length&&<p className="cariEmpty">{deals.length?'Aramana uygun iş bulunamadı.':'İlk işini ekleyerek başlayabilirsin.'}</p>}</div>
-    </aside><div className="cariDetail" aria-live="polite">{creating||editing?<DealForm key={creating?'new':current.id} initial={creating?null:current} deals={deals} save={saveDeal} close={()=>{setCreating(false);setEditing(false)}}/>:current?<Deal key={current.id} deal={current} save={saveDeal} edit={()=>setEditing(true)}/>:<div className="cariWelcome"><span>▤</span><h2>Cari defterin</h2><p>Bir iş seç veya yeni iş ekle.<br/>Tutarlar yalnızca açtığın işin içinde görünür.</p><small>Kayıtlar bu tarayıcıda saklanır. Cihazlar arasında otomatik eşitleme yoktur.</small></div>}</div></div>
+    </aside><div ref={detailRef} className="cariDetail" aria-live="polite">{creating||editing?<DealForm key={creating?'new':current.id} initial={creating?null:current} deals={deals} save={saveDeal} close={()=>{setCreating(false);setEditing(false)}}/>:current?<Deal key={current.id} deal={current} save={saveDeal} edit={()=>setEditing(true)}/>:<div className="cariWelcome"><span>▤</span><h2>Cari defterin</h2><p>Bir iş seç veya yeni iş ekle.<br/>Tutarlar yalnızca açtığın işin içinde görünür.</p><small>Kayıtlar bu tarayıcıda saklanır. Cihazlar arasında otomatik eşitleme yoktur.</small></div>}</div></div>
   </main>;
 }
 
@@ -69,16 +71,18 @@ function Deal({deal,save,edit}) {
     {s.people.length>1&&<div className="cariShares">{s.people.map(p=><section key={p.id} className="cariShare"><h3>{p.id==='self'?`${p.name} · Benim payım`:p.name}</h3><Stat label="Anlaşılan pay" value={p.expected}/><Stat label={p.id==='self'?'Tahsil edilen payım':'Tahsilattan ayrılan pay'} value={p.allocated}/><Stat label="Henüz tahsil edilmemiş pay" value={p.expected-p.allocated}/>{p.id!=='self'&&<><Stat label="Ortağa ödenen" value={p.paid}/><Stat label={p.transfer<0?'Ortağa avans / fazla ödeme':'Aktarılmayı bekleyen'} value={Math.abs(p.transfer)}/></>}</section>)}</div>}
     {s.cheques.length>0&&<section className="cariPanel"><h3>Bekleyen çekler</h3>{s.cheques.map(e=><div className="cariLedgerRow" key={e.id}><div><b>{money(e.amount)}</b><small>Vade: {dateLabel(e.due)} · {e.note||'Çek'}</small></div><button disabled={deal.archived} onClick={()=>{setError('');setAction({type:'clear',target:e.id})}}>Tahsil edildi</button></div>)}</section>}
     <section className="cariPanel"><h3>Hareketler</h3>{!deal.entries.length&&<p className="cariHint">Henüz hareket yok. Yukarıdan ilk kaydını ekle.</p>}{[...deal.entries].reverse().map(e=><div key={e.id} className={`cariLedgerRow ${!live.has(e.id)&&e.type!=='reversal'?'cariReversed':''}`}><div><b>{labels[e.type]}{e.type==='payout'?` · ${s.people.find(p=>p.id===e.person)?.name||'Ortak'}`:''}</b><small>{dateLabel(e.date)}{e.due?` · Vade ${dateLabel(e.due)}`:''}</small>{e.note&&<p>{e.note}</p>}{!live.has(e.id)&&e.type!=='reversal'&&<small>Geri alındı</small>}{e.type==='adjustment'&&<small>İş: {money(e.saleDelta)} · Komisyon: {money(e.commissionDelta)} · Hakediş: {money(e.earned)}</small>}</div><div><b>{e.amount?money(e.amount):''}</b>{live.has(e.id)&&!deal.archived&&<button onClick={()=>{setError('');setAction({type:'reversal',target:e.id})}}>Geri al</button>}</div></div>)}</section>
-    {deal.history.length>1&&<details className="cariPanel"><summary>Anlaşma değişiklikleri</summary>{deal.history.filter(h=>h.terms).map((h,i)=><p key={i}>{new Date(h.at).toLocaleString('tr-TR')} — Önceki paylaşım: {h.terms.partners.map(p=>`${p.name} %${p.weight/100}`).join(', ')}</p>)}</details>}
+    {deal.history.length>0&&<details className="cariPanel"><summary>Anlaşma değişiklikleri</summary>{deal.history.filter(h=>h.terms).map((h,i)=><p key={i}>{new Date(h.at).toLocaleString('tr-TR')} — Önceki paylaşım: {h.terms.partners.map(p=>`${p.name} %${p.weight/100}`).join(', ')}</p>)}</details>}
   </article>;
 }
 
 function EntryForm({action,deal,summary:s,submit,close,error}) {
   const [f,setF]=useState({date:day(),amount:'',due:'',note:'',person:s.people.find(p=>p.id!=='self')?.id||'',saleDelta:'0',commissionDelta:'0',earned:'0'}),[localError,setLocalError]=useState('');
+  const formRef=useRef(null);
+  useEffect(()=>{formRef.current?.scrollIntoView({block:'start'});},[]);
   const type=action.type;const change=(k,v)=>setF(x=>({...x,[k]:v}));
   function signed(v){if(!v.trim()||Number(v.replace(',','.'))===0)return 0;return v.startsWith('-')?-amount(v.slice(1)):amount(v)}
   function go(e){e.preventDefault();setLocalError('');try{let input={type,date:f.date,note:f.note.trim()};if(['customer','cheque','receipt','payout','entitlement'].includes(type))input.amount=amount(f.amount);if(type==='payout')input.person=f.person;if(type==='cheque')input.due=f.due;if(type==='clear'||type==='reversal')input.target=action.target;if(type==='adjustment')for(const k of ['saleDelta','commissionDelta','earned'])input[k]=signed(f[k]);submit(input)}catch(err){setLocalError(err.message)}}
-  return <form className="cariEntry cariPanel" onSubmit={go}><div className="cariHeading"><h3>{labels[type]}</h3><button type="button" onClick={close}>Vazgeç</button></div>
+  return <form ref={formRef} className="cariEntry cariPanel" onSubmit={go}><div className="cariHeading"><h3>{labels[type]}</h3><button type="button" onClick={close}>Vazgeç</button></div>
     {type==='customer'&&<p className="cariHint">Müşterinin satıcıya yaptığı ödemeyi gir. {deal.terms.mode==='collection'?'İlgili komisyon hakedişi otomatik oluşacak.':'Komisyon hakedişini ayrıca girebilirsin.'}</p>}
     {type==='receipt'&&<p className="cariHint">Sana gerçekten ödenen komisyon. Ortakların payları otomatik ayrılır; ortağa ödeme ayrıca kaydedilir.</p>}
     {type==='entitlement'&&<p className="cariHint">Sözleşme, vade veya hakediş nedeniyle ödenmesi gereken komisyon. Tahsilata bağlı otomatik oluşmuş hakedişi tekrar ekleme.</p>}
