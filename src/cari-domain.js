@@ -58,7 +58,8 @@ export function summary(deal, on = day()) {
     return {...person, expected:(expected.find(p=>p.id===pid)?.amount||0)+adjustments, allocated, paid, transfer:allocated-paid};
   });
   const cheques=entries.filter(e=>e.type==='cheque'&&!entries.some(c=>c.type==='clear'&&c.target===e.id));
-  return {sale,commission,collected,received,earned,due:earned-received,remaining:commission-received,people,cheques};
+  const retained = received - total(entries.filter(e=>e.type==='payout' && e.date<=on));
+  return {sale,commission,collected,received,retained,earned,due:earned-received,remaining:commission-received,people,cheques};
 }
 export function addEntry(deal, input) {
   if (deal.archived) throw Error('Önce işi yeniden açın.');
