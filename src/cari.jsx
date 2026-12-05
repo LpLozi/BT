@@ -15,7 +15,7 @@ export default function Cari({state=emptyCari,setState}) {
   function saveDeal(deal) {setState(s=>({...s,deals:s.deals.some(d=>d.id===deal.id)?s.deals.map(d=>d.id===deal.id?deal:d):[deal,...s.deals]}));setSelected(deal.id);setEditing(false);setCreating(false)}
   const list=deals.filter(d=>{
     if(seller&&d.seller!==seller)return false;
-    if(!textMatch(`${d.title} ${d.seller} ${d.customer} ${d.description||''}`,query))return false;
+    if(!textMatch(`${d.title} ${d.seller} ${d.customer} ${d.payer||''} ${d.description||''}`,query))return false;
     if(filter==='archived')return d.archived;
     if(d.archived)return false;
     if(filter==='due')return summary(d).due>0;
@@ -33,20 +33,21 @@ export default function Cari({state=emptyCari,setState}) {
 }
 
 function DealForm({initial,deals,save,close}) {
-  const [f,setF]=useState(()=>({title:initial?.title||'',seller:initial?.seller||'',customer:initial?.customer||'',description:initial?.description||'',sale:initial?String(initial.terms.sale/100):'',commission:initial?String(initial.terms.commission/100):'',method:'fixed',mode:initial?.terms.mode||'collection',partners:initial?.terms.partners.map(p=>({...p,percent:String(p.weight/100)}))||[{id:'self',name:'Ben',percent:'100'}]}));
+  const [f,setF]=useState(()=>({title:initial?.title||'',seller:initial?.seller||'',customer:initial?.customer||'',payer:initial?.payer||'',description:initial?.description||'',sale:initial?String(initial.terms.sale/100):'',commission:initial?String(initial.terms.commission/100):'',method:'fixed',mode:initial?.terms.mode||'collection',partners:initial?.terms.partners.map(p=>({...p,percent:String(p.weight/100)}))||[{id:'self',name:'Ben',percent:'100'}]}));
   const [error,setError]=useState('');const locked=!!initial?.entries.length;
   const change=(k,v)=>setF(x=>({...x,[k]:v}));
   function submit(e) {e.preventDefault();setError('');try {
     const sale=amount(f.sale),commission=f.method==='rate'?Math.round(sale*rate(f.commission)/10000):amount(f.commission);
     const partners=f.partners.map(p=>({id:p.id,name:p.name.trim(),weight:rate(p.percent)}));
     const terms=validateTerms({sale,commission,mode:f.mode,partners});
-    const patch={title:f.title.trim(),seller:f.seller.trim(),customer:f.customer.trim(),description:f.description.trim(),terms};
+    const patch={title:f.title.trim(),seller:f.seller.trim(),customer:f.customer.trim(),payer:f.payer.trim()||f.seller.trim(),description:f.description.trim(),terms};
     const base=initial||{id:id(),entries:[],history:[],createdAt:new Date().toISOString(),archived:false};
     save(updateDeal(base,{...patch}));
   }catch(err){setError(err.message)}}
   return <form className="cariPanel" onSubmit={submit}><div className="cariHeading"><h2>{initial?'İşi düzenle':'Yeni iş'}</h2><button type="button" onClick={close}>Vazgeç</button></div>
     <Field label="İş adı"><input autoFocus required value={f.title} onChange={e=>change('title',e.target.value)} placeholder="Örn. Şantiye malzeme alımı"/></Field>
     <div className="cariTwo"><Field label="Satıcı / işi veren"><input required list="cari-sellers" value={f.seller} onChange={e=>change('seller',e.target.value)}/><datalist id="cari-sellers">{[...new Set(deals.map(d=>d.seller))].map(s=><option key={s} value={s}/>)}</datalist></Field><Field label="Müşteri / işi alan"><input required list="cari-customers" value={f.customer} onChange={e=>change('customer',e.target.value)}/><datalist id="cari-customers">{[...new Set(deals.map(d=>d.customer))].map(s=><option key={s} value={s}/>)}</datalist></Field></div>
+    <Field label="Komisyonu ödeyen (boşsa satıcı)"><input value={f.payer} onChange={e=>change('payer',e.target.value)} placeholder={f.seller||'Kişi / şirket'}/></Field>
     <Field label="İşin açıklaması / anlaşma notu"><textarea rows="3" value={f.description} onChange={e=>change('description',e.target.value)} placeholder="Komisyonu kim ödeyecek, ödeme şartları, işin ayrıntıları…"/></Field>
     <div className="cariTwo"><Field label="İş bedeli (TL)"><input required inputMode="decimal" disabled={locked} value={f.sale} onChange={e=>change('sale',e.target.value)}/></Field><Field label="Toplam komisyon"><div className="cariInline"><input required aria-label="Komisyon tutarı veya oranı" inputMode="decimal" disabled={locked} value={f.commission} onChange={e=>change('commission',e.target.value)}/><select aria-label="Komisyon birimi" disabled={locked} value={f.method} onChange={e=>change('method',e.target.value)}><option value="fixed">TL</option><option value="rate">%</option></select></div></Field></div>
     {locked&&<p className="cariHint">Bedel değişikliği için iş kartındaki Düzeltme işlemini kullan.</p>}
@@ -63,6 +64,7 @@ function Deal({deal,save,edit}) {
   const [action,setAction]=useState(null),[error,setError]=useState('');const s=summary(deal),active=activeEntries(deal),live=new Set(active.map(e=>e.id));
   function record(input){try{save(addEntry(deal,input));setAction(null);setError('')}catch(e){setError(e.message)}}
   return <article><div className="cariHeading"><div><small>{deal.seller} → {deal.customer}</small><h2>{deal.title}</h2></div><div className="cariInline"><button onClick={edit}>Düzenle</button><button onClick={()=>save({...deal,archived:!deal.archived})}>{deal.archived?'Yeniden aç':'Arşivle'}</button></div></div>
+    <p className="cariHint">Komisyonu ödeyen: {deal.payer||deal.seller} · Komisyon / iş bedeli: %{(s.commission/s.sale*100).toLocaleString('tr-TR',{maximumFractionDigits:4})}</p>
     {deal.description&&<p className="cariDescription">{deal.description}</p>}
     <div className="cariStats"><Stat label="İş bedeli" value={s.sale}/><Stat label="Toplam komisyon" value={s.commission}/><Stat label="Komisyon tahsilatım" value={s.received}/><Stat label="Kalan toplam komisyon" value={s.remaining}/></div>
     <div className="cariSubstats"><Stat label="Satıcının müşteriden tahsilatı" value={s.collected}/><Stat label="Bugüne kadar doğan hakediş" value={s.earned}/><Stat label={s.due<0?'Hakedişten önce alınan avans':'Ödemesini beklediğim komisyon'} value={Math.abs(s.due)}/></div>
