@@ -22,7 +22,8 @@ const total = (rows, key = 'amount') => rows.reduce((s,e) => s + (e[key] || 0), 
 const ratio = (a,b,c) => Number((BigInt(a)*BigInt(b)*2n+BigInt(c))/(2n*BigInt(c)));
 export function split(cents, partners) {
   const sign = cents < 0 ? -1 : 1, n = Math.abs(cents);
-  const rows = partners.map(p => ({id:p.id, amount:Number(BigInt(n)*BigInt(p.weight)/10000n), remainder:Number(BigInt(n)*BigInt(p.weight)%10000n)}));
+  const units = BigInt(total(partners,'weight'));
+  const rows = partners.map(p => ({id:p.id, amount:Number(BigInt(n)*BigInt(p.weight)/units), remainder:Number(BigInt(n)*BigInt(p.weight)%units)}));
   let remaining = n - total(rows);
   for (const row of [...rows].sort((a,b)=>b.remainder-a.remainder)) {if (remaining-- <= 0) break; row.amount++;}
   return rows.map(p=>({id:p.id, amount:p.amount*sign}));
@@ -30,7 +31,7 @@ export function split(cents, partners) {
 export function validateTerms(t) {
   if (!Number.isSafeInteger(t.sale) || t.sale <= 0 || !Number.isSafeInteger(t.commission) || t.commission <= 0 || t.commission > t.sale) throw Error('İş bedeli ve komisyon tutarını kontrol edin.');
   if (!['collection','manual'].includes(t.mode)) throw Error('Komisyon ödeme düzenini seçin.');
-  if (!Array.isArray(t.partners) || !t.partners.length || t.partners[0].id !== 'self' || new Set(t.partners.map(p=>p.id)).size !== t.partners.length || t.partners.some(p=>!p.name?.trim() || !Number.isInteger(p.weight) || p.weight <= 0) || total(t.partners,'weight') !== 10000) throw Error('Paylar toplamı %100 olmalı; her kişinin adı ve pozitif payı olmalı.');
+  if (!Array.isArray(t.partners) || !t.partners.length || t.partners[0].id !== 'self' || new Set(t.partners.map(p=>p.id)).size !== t.partners.length || t.partners.some(p=>!p.name?.trim() || !Number.isInteger(p.weight) || p.weight <= 0) || (!t.saleShares && total(t.partners,'weight') !== 10000)) throw Error('Paylar toplamı %100 olmalı; her kişinin adı ve pozitif payı olmalı.');
   return t;
 }
 export function activeEntries(deal) {
