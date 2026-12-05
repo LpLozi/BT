@@ -47,6 +47,13 @@ export default function Cari({state=emptyCari,setState,onExit}) {
   const go=(s='',p='',job=null)=>navigate({s,p,job,form:'',section,q:''});
   const openForm=form=>navigate({...snapshot(),form});
   const back=()=>history.state?.cariPage?history.back():onExit();
+  function removeJob(job){
+    setState(s=>({...s,deals:s.deals.filter(d=>d.id!==job.id)}));
+    const remaining=deals.filter(d=>d.id!==job.id);
+    const keepPartner=partner && partnerSheet(remaining,partner).rows.length;
+    const keepSeller=!partner && remaining.some(d=>personKey(d.seller)===personKey(job.seller));
+    navigate({s:keepSeller?job.seller:'',p:keepPartner?partner:'',job:null,form:'',section,q:''},true);
+  }
   function save(job){
     setState(s=>({...s,deals:s.deals.some(d=>d.id===job.id)?s.deals.map(d=>d.id===job.id?job:d):[job,...s.deals]}));
     if(form==='edit'){back();return}
@@ -60,7 +67,7 @@ export default function Cari({state=emptyCari,setState,onExit}) {
   return <main className="cari"><header className="cariHeading"><div><small>CARİ DEFTERİ</small><h1>{form==='new'?'Yeni iş':current?.title||partner||seller||'Cari'}</h1></div>
   <button type="button" onClick={back}>← Geri</button>
   {!partner&&!current&&!form&&<button className="primary" onClick={()=>openForm('new')}>＋ Yeni iş</button>}</header>
-  {form?<DealForm initial={form==='edit'?current:null} defaultSeller={seller} names={names} deals={deals} save={save} close={back}/>:current?<Deal deal={current} save={save} edit={()=>openForm('edit')} key={current.id}/>:<>
+  {form?<DealForm initial={form==='edit'?current:null} defaultSeller={seller} names={names} deals={deals} save={save} close={back}/>:current?<Deal remove={removeJob} deal={current} save={save} edit={()=>openForm('edit')} key={current.id}/>:<>
   {!seller&&!partner&&<div className="seg">{['Satıcılar','Ortaklar'].map(s=><button key={s} className={section===s?'on':''} onClick={()=>{sectionTo(s);search('')}}>{s}</button>)}</div>}
   <input aria-label="Cari içinde ara" placeholder={seller||partner?'Müşteri veya iş ara…':'İsim ara…'} value={query} onChange={e=>search(e.target.value)}/>
   {report&&<div className="cariStats">{[['Toplam ortaklık payı','expected'],['Fiilen ödenen','paid']].map(([label,key])=><Stat key={key} label={label} value={report[key]}/>)}</div>}
@@ -95,10 +102,11 @@ function DealForm({initial,deals,save,close,names,defaultSeller}) {
   </form>;
 }
 
-function Deal({deal,save,edit}) {
+function Deal({deal,save,edit,remove}) {
+  const confirmation=useRef(null);
   const [action,setAction]=useState(null),[error,setError]=useState('');const s=summary(deal),active=activeEntries(deal),live=new Set(active.map(e=>e.id));
   function record(input){try{save(addEntry(deal,input));setAction(null);setError('')}catch(e){setError(e.message)}}
-  return <article><div className="cariHeading"><div><small>{deal.seller} → {deal.customer}</small><h2>{deal.title}</h2></div><div className="cariInline"><button onClick={edit}>Düzenle</button><button onClick={()=>save({...deal,archived:!deal.archived})}>{deal.archived?'Yeniden aç':'Arşivle'}</button></div></div>
+  return <article><dialog ref={confirmation} aria-labelledby="delete-deal-title" className="deleteDealDialog"><h2 id="delete-deal-title">İş tamamen silinsin mi?</h2><p><strong>{deal.seller} → {deal.customer}</strong>{deal.invoiceDate?' · '+dateLabel(deal.invoiceDate):''}</p><p>{deal.entries.length} hareket kaydı, bu işe ait çekler ve ortak payları kalıcı olarak silinecek. Ortak carileri yeniden hesaplanacak. Bu işlem geri alınamaz.</p><div className="cariInline"><button autoFocus onClick={()=>confirmation.current.close()}>Vazgeç</button><button className="deleteDealConfirm" onClick={()=>{confirmation.current.close();remove(deal)}}>Evet, işi tamamen sil</button></div></dialog><div className="cariHeading"><div><small>{deal.seller} → {deal.customer}</small><h2>{deal.title}</h2></div><div className="cariInline"><button onClick={edit}>Düzenle</button><button className="dangerGhost" onClick={()=>confirmation.current?.showModal()}>İşi sil</button><button onClick={()=>save({...deal,archived:!deal.archived})}>{deal.archived?'Yeniden aç':'Arşivle'}</button></div></div>
     <p className="cariHint">Komisyon / iş bedeli: %{(s.commission/s.sale*100).toLocaleString('tr-TR',{maximumFractionDigits:4})}</p>
     <div className="cariStats"><Stat label="İş bedeli" value={s.sale}/><Stat label="Toplam komisyon" value={s.commission}/><Stat label="Toplam tahsil edilen komisyon" value={s.received}/><Stat label="Kalan toplam komisyon" value={s.remaining}/></div>
     {deal.invoiceDate&&<p>Fatura / sevk: {dateLabel(deal.invoiceDate)}</p>}
