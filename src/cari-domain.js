@@ -76,6 +76,11 @@ export function addEntry(deal, input) {
     e.earned=deal.terms.mode==='collection' ? ratio(s.collected+e.amount,s.commission,s.sale)-ratio(s.collected,s.commission,s.sale) : 0;
   }
   if (e.type==='entitlement') e.earned=e.amount;
+  if(e.type==='receipt'&&e.method==='cheque'&&!validDate(e.due))throw Error('Çek vadesini girin.');
+  if(e.type==='payout'&&e.source){
+    const source=active.find(r=>r.type==='receipt'&&r.id===e.source);
+    if(!source||source.amount-total(active.filter(r=>r.type==='payout'&&r.source===e.source))<e.amount)throw Error('Tutar seçilen çek veya ödemenin kalanını aşıyor.');
+  }
   if (e.type==='receipt') e.allocations=split(e.amount,deal.terms.partners);
   if (e.type==='payout' && (e.person==='self'||!s.people.some(p=>p.id===e.person))) throw Error('Ödeme yapılacak ortağı seçin.');
   if (e.type==='adjustment') {
@@ -87,6 +92,7 @@ export function addEntry(deal, input) {
   if (e.type==='reversal') {
     const target=active.find(x=>x.id===e.target);
     if (!target || !e.note?.trim()) throw Error('Geri alınacak hareket ve açıklama gerekli.');
+    if(target.type==='receipt'&&active.some(r=>r.type==='payout'&&r.source===target.id))throw Error('Önce bu kaynağa bağlı ortak ödemesini geri alın.');
     if (target.type==='cheque'&&active.some(x=>x.type==='clear'&&x.target===target.id)) throw Error('Önce çekin tahsil kaydını geri alın.');
   }
   if (!['customer','cheque','clear','receipt','payout','entitlement','adjustment','reversal'].includes(e.type)) throw Error('Geçersiz hareket türü.');
@@ -119,4 +125,20 @@ export function normalizeCari(raw) {
     }
   }
   return raw;
+}
+
+export const personKey=name=>String(name).trim().replace(/\s+/g,' ').toLocaleLowerCase('tr-TR');
+export function partnerSheet(deals,name){
+  const sheet={expected:0,allocated:0,paid:0,transfer:0,rows:[]};
+  for(const deal of deals){
+    const people=summary(deal).people.filter(p=>p.id!=='self'&&personKey(p.name)===personKey(name));
+    if(!people.length)continue;
+    const row={deal};
+    for(const key of ['expected','allocated','paid','transfer']){
+      row[key]=people.reduce((sum,p)=>sum+p[key],0);
+      sheet[key]+=row[key];
+    }
+    sheet.rows.push(row);
+  }
+  return sheet;
 }

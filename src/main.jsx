@@ -8,6 +8,8 @@ import{clientDefaults}from'./clients-domain.js';
 import{APP_VERSION,TL,acc,accountStats,allTransactions,cat,categorySpend,carryCalc,inCurrentWeek,isReferenced,makeInstallment,next30DaysObligations,normalizeData,pRange,periodRange,periodFor,periodLabel,periodOf,purgeExpiredTrash,sum,today,uid,validAmount}from'./domain.js';
 import{disableSecureStorage,enableSecureStorage,exportBackup,hasSecureStorage,loadPlainData,parseBackup,savePlainData,saveSecureData,unlockSecure}from'./storage.js';
 
+import './office-theme.css';
+
 const NAV=[['dash','⌂','Özet'],['tx','⇅','İşlemler'],['plans','◫','Planlar'],['report','▥','Rapor'],['cari','▤','Cari'],['settings','⚙','Ayarlar']];
 
 function Boot(){
