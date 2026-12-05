@@ -1,3 +1,4 @@
+import {formatLira, ungroupLira} from './cari-input.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {emptyCari,id,day,money,amount,rate,summary,addEntry,updateDeal,validateTerms,activeEntries} from './cari-domain.js';
 import './cari.css';
@@ -5,6 +6,24 @@ import './cari.css';
 const labels={customer:'Müşteri ödemesi',cheque:'Çek alındı',clear:'Çek tahsil edildi',receipt:'Komisyon tahsilatı',payout:'Ortağa ödeme',entitlement:'Komisyon hakedişi',adjustment:'Düzeltme',reversal:'Hareket geri alındı'};
 const textMatch=(s,q)=>s.toLocaleLowerCase('tr-TR').includes(q.toLocaleLowerCase('tr-TR'));
 const dateLabel=s=>s.split('-').reverse().join('.');
+function LiraInput({value,onValue,...props}) {
+  function edit(event) {
+    const input=event.currentTarget, typed=input.value, pos=input.selectionStart ?? typed.length;
+    const raw=ungroupLira(typed);
+    if(!/^-?\d*(,\d{0,2})?$/.test(raw)) return;
+    const before=ungroupLira(typed.slice(0,pos)).length;
+    const formatted=formatLira(raw);
+    let caret=0, seen=0;
+    while(caret<formatted.length && seen<before) if(formatted[caret++]!=='.') seen++;
+    input.value=formatted;
+    input.setSelectionRange(caret,caret);
+    onValue(raw);
+  }
+  return <input {...props} inputMode="decimal" value={formatLira(value)} onChange={edit}/>;
+}
+function commissionPreview(f) {
+  try {return f.method==='rate'?money(Math.round(amount(f.sale)*rate(f.commission)/10000)):null} catch{return null}
+}
 function Field({label,children}) {return <label className="cariField"><span>{label}</span>{children}</label>}
 function Stat({label,value}) {return <div className="cariStat"><span>{label}</span><strong>{money(value)}</strong></div>}
 export default function Cari({state=emptyCari,setState}) {
@@ -33,7 +52,7 @@ export default function Cari({state=emptyCari,setState}) {
 }
 
 function DealForm({initial,deals,save,close}) {
-  const [f,setF]=useState(()=>({title:initial?.title||'',seller:initial?.seller||'',customer:initial?.customer||'',payer:initial?.payer||'',description:initial?.description||'',sale:initial?String(initial.terms.sale/100):'',commission:initial?String(initial.terms.commission/100):'',method:'fixed',mode:initial?.terms.mode||'collection',partners:initial?.terms.partners.map(p=>({...p,percent:String(p.weight/100)}))||[{id:'self',name:'Ben',percent:'100'}]}));
+  const [f,setF]=useState(()=>({title:initial?.title||'',seller:initial?.seller||'',customer:initial?.customer||'',payer:initial?.payer||'',description:initial?.description||'',sale:initial?String(initial.terms.sale/100).replace('.',','):'',commission:initial?String(initial.terms.commission/100).replace('.',','):'',method:initial?'fixed':'rate',mode:initial?.terms.mode||'collection',partners:initial?.terms.partners.map(p=>({...p,percent:String(p.weight/100)}))||[{id:'self',name:'Ben',percent:'100'}]}));
   const [error,setError]=useState('');const locked=!!initial?.entries.length;
   const change=(k,v)=>setF(x=>({...x,[k]:v}));
   function submit(e) {e.preventDefault();setError('');try {
@@ -49,7 +68,8 @@ function DealForm({initial,deals,save,close}) {
     <div className="cariTwo"><Field label="Satıcı / işi veren"><input required list="cari-sellers" value={f.seller} onChange={e=>change('seller',e.target.value)}/><datalist id="cari-sellers">{[...new Set(deals.map(d=>d.seller))].map(s=><option key={s} value={s}/>)}</datalist></Field><Field label="Müşteri / işi alan"><input required list="cari-customers" value={f.customer} onChange={e=>change('customer',e.target.value)}/><datalist id="cari-customers">{[...new Set(deals.map(d=>d.customer))].map(s=><option key={s} value={s}/>)}</datalist></Field></div>
     <Field label="Komisyonu ödeyen (boşsa satıcı)"><input value={f.payer} onChange={e=>change('payer',e.target.value)} placeholder={f.seller||'Kişi / şirket'}/></Field>
     <Field label="İşin açıklaması / anlaşma notu"><textarea rows="3" value={f.description} onChange={e=>change('description',e.target.value)} placeholder="Komisyonu kim ödeyecek, ödeme şartları, işin ayrıntıları…"/></Field>
-    <div className="cariTwo"><Field label="İş bedeli (TL)"><input required inputMode="decimal" disabled={locked} value={f.sale} onChange={e=>change('sale',e.target.value)}/></Field><Field label="Toplam komisyon"><div className="cariInline"><input required aria-label="Komisyon tutarı veya oranı" inputMode="decimal" disabled={locked} value={f.commission} onChange={e=>change('commission',e.target.value)}/><select aria-label="Komisyon birimi" disabled={locked} value={f.method} onChange={e=>change('method',e.target.value)}><option value="fixed">TL</option><option value="rate">%</option></select></div></Field></div>
+    <div className="cariTwo"><Field label="İş bedeli (TL)"><LiraInput required disabled={locked} value={f.sale} onValue={v=>change('sale',v)}/></Field><Field label="Toplam komisyon"><div className="cariInline">{f.method==='fixed'?<LiraInput required aria-label="Komisyon tutarı veya oranı" disabled={locked} value={f.commission} onValue={v=>change('commission',v)}/>:<input required aria-label="Komisyon tutarı veya oranı" inputMode="decimal" disabled={locked} value={f.commission} onChange={e=>change('commission',e.target.value)}/>}<select aria-label="Komisyon birimi" disabled={locked} value={f.method} onChange={e=>change('method',e.target.value)}><option value="fixed">TL</option><option value="rate">%</option></select></div></Field></div>
+    {commissionPreview(f)&&<p>Satış üzerinden toplam komisyon: <strong>{commissionPreview(f)}</strong></p>}
     {locked&&<p className="cariHint">Bedel değişikliği için iş kartındaki Düzeltme işlemini kullan.</p>}
     <Field label="Komisyon ne zaman doğuyor?"><select value={f.mode} onChange={e=>change('mode',e.target.value)}><option value="collection">Müşteriden tahsil edildikçe otomatik</option><option value="manual">Sözleşme / vade / hakediş — ben gireceğim</option></select></Field>
     <div className="cariHeading"><h3>Komisyonun paylaşımı</h3><button type="button" onClick={()=>change('partners',[...f.partners,{id:id(),name:'',percent:''}])}>＋ Ortak</button></div>
@@ -92,9 +112,9 @@ function EntryForm({action,deal,summary:s,submit,close,error}) {
     {type==='clear'&&<p className="cariHint">Çekin tamamı satıcının tahsilatına eklenecek.</p>}
     {type==='reversal'&&<p className="cariHint">Hareket hesaplardan çıkarılır, geçmişte açıklamasıyla korunur.</p>}
     {type==='payout'&&<Field label="Ortak"><select value={f.person} onChange={e=>change('person',e.target.value)}>{s.people.filter(p=>p.id!=='self').map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
-    <div className="cariTwo"><Field label={type==='entitlement'?'Hakediş / ödeme vadesi':'Tarih'}><input required type="date" value={f.date} onChange={e=>change('date',e.target.value)}/></Field>{['customer','cheque','receipt','payout','entitlement'].includes(type)&&<Field label="Tutar (TL)"><input autoFocus required inputMode="decimal" value={f.amount} onChange={e=>change('amount',e.target.value)} placeholder="20000,00"/></Field>}</div>
+    <div className="cariTwo"><Field label={type==='entitlement'?'Hakediş / ödeme vadesi':'Tarih'}><input required type="date" value={f.date} onChange={e=>change('date',e.target.value)}/></Field>{['customer','cheque','receipt','payout','entitlement'].includes(type)&&<Field label="Tutar (TL)"><LiraInput autoFocus required value={f.amount} onValue={v=>change('amount',v)} placeholder="20.000,00"/></Field>}</div>
     {type==='cheque'&&<Field label="Çek vadesi"><input required type="date" value={f.due} onChange={e=>change('due',e.target.value)}/></Field>}
-    {type==='adjustment'&&<><p className="cariHint">Artış için pozitif, azalış için eksi tutar gir. Örn. iade için -10000. Geçmiş tahsilatlar değişmez; hakediş düzeltmesini ayrıca belirt.</p>{[['saleDelta','İş bedeli değişimi (TL)'],['commissionDelta','Toplam komisyon değişimi (TL)'],['earned','Doğmuş hakediş değişimi (TL)']].map(([key,label])=><Field key={key} label={label}><input required inputMode="decimal" value={f[key]} onChange={e=>change(key,e.target.value)}/></Field>)}</>}
+    {type==='adjustment'&&<><p className="cariHint">Artış için pozitif, azalış için eksi tutar gir. Örn. iade için -10000. Geçmiş tahsilatlar değişmez; hakediş düzeltmesini ayrıca belirt.</p>{[['saleDelta','İş bedeli değişimi (TL)'],['commissionDelta','Toplam komisyon değişimi (TL)'],['earned','Doğmuş hakediş değişimi (TL)']].map(([key,label])=><Field key={key} label={label}><LiraInput required value={f[key]} onValue={v=>change(key,v)}/></Field>)}</>}
     <Field label={['adjustment','reversal'].includes(type)?'Açıklama (zorunlu)':'Açıklama / dekont / çek bilgisi'}><input required={['adjustment','reversal'].includes(type)} value={f.note} onChange={e=>change('note',e.target.value)}/></Field>
     {(localError||error)&&<p role="alert" className="cariError">{localError||error}</p>}<button type="submit" className="primary">Kaydet</button>
   </form>;
