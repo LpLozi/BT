@@ -59,7 +59,7 @@ function App({data,setData,saveState,enableLock,disableLock,lockNow}){
   {tab!=='cari'&&<ClientTracker state={data.clientTracker||clientDefaults} setState={setClientState}/>}
   <header className="appHeader"><div className="brandMark small">BT</div><div className="headText"><b>Budget Tracking</b><span>{view==='aylik'?`${periodLabel(gy,gm)} · ${ps.slice(8)}.${ps.slice(5,7)}–${pe.slice(8)}.${pe.slice(5,7)}`:'Kişisel finans hafızan'}</span></div><span className={`saveDot ${saveState}`} title={saveState==='error'?'Kaydedilemedi':saveState==='saving'?'Kaydediliyor':'Kaydedildi'}>●</span></header>
   <div className="content">
-   {tab==='cari'&&<Cari state={data.cari||emptyCari} setState={setCariState}/>}
+   {tab==='cari'&&<Cari onExit={()=>goto('dash')} state={data.cari||emptyCari} setState={setCariState}/>}
    {tab==='dash'&&<Dashboard data={data} list={periodRows} txAll={txAll} view={view} setView={setView} gy={gy} gm={gm} off={off} setOff={setOff} carry={carry} income={income} expense={expense} balance={balance} setModal={setModal} goto={goto}/>} 
    {tab==='tx'&&<Transactions data={data} list={visible} view={view} setView={setView} search={search} setSearch={setSearch} setModal={setModal} trash={trash}/>} 
    {tab==='plans'&&<Plans data={data} setModal={setModal} setInstallmentStatus={setInstallmentStatus} toggleRecurring={toggleRecurring} trash={trash}/>} 

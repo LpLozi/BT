@@ -89,13 +89,18 @@ export function addEntry(deal, input) {
     if(s.sale+e.saleDelta<=0 || s.commission+e.commissionDelta<0 || s.commission+e.commissionDelta>s.sale+e.saleDelta) throw Error('Düzeltilmiş iş bedeli ve komisyon geçersiz.');
     e.allocations=split(e.commissionDelta,deal.terms.partners);
   }
+  if(e.type==='settled'){
+    const cheque=active.find(x=>x.id===e.target&&x.type==='receipt'&&x.method==='cheque');
+    if(!cheque||e.date<cheque.date||e.date>day()||active.some(x=>x.type==='settled'&&x.target===e.target))throw Error('Çek veya tahsil tarihi geçersiz; çek zaten tahsil edilmiş olabilir.');
+  }
   if (e.type==='reversal') {
     const target=active.find(x=>x.id===e.target);
     if (!target || !e.note?.trim()) throw Error('Geri alınacak hareket ve açıklama gerekli.');
+    if(active.some(x=>x.type==='settled'&&x.target===e.target))throw Error('Önce çek tahsil durumunu geri alın.');
     if(target.type==='receipt'&&active.some(r=>r.type==='payout'&&r.source===target.id))throw Error('Önce bu kaynağa bağlı ortak ödemesini geri alın.');
     if (target.type==='cheque'&&active.some(x=>x.type==='clear'&&x.target===target.id)) throw Error('Önce çekin tahsil kaydını geri alın.');
   }
-  if (!['customer','cheque','clear','receipt','payout','entitlement','adjustment','reversal'].includes(e.type)) throw Error('Geçersiz hareket türü.');
+  if (!['customer','cheque','clear','receipt','payout','entitlement','adjustment','reversal','settled'].includes(e.type)) throw Error('Geçersiz hareket türü.');
   return {...deal,entries:[...deal.entries,e]};
 }
 export function updateDeal(deal, patch) {
@@ -114,12 +119,12 @@ export function normalizeCari(raw) {
     for(const h of d.history) {if(!h?.terms)throw Error('Cari anlaşma geçmişi geçersiz.');validateTerms(h.terms);}
     const entryIds=new Set();
     for(const e of d.entries) {
-      if(!e.id||entryIds.has(e.id)||!validDate(e.date)||!['customer','cheque','clear','receipt','payout','entitlement','adjustment','reversal'].includes(e.type)) throw Error('Cari hareket kaydı geçersiz.');
+      if(!e.id||entryIds.has(e.id)||!validDate(e.date)||!['customer','cheque','clear','receipt','payout','entitlement','adjustment','reversal','settled'].includes(e.type)) throw Error('Cari hareket kaydı geçersiz.');
       entryIds.add(e.id);
       if(['customer','clear','entitlement','adjustment'].includes(e.type)&&!Number.isSafeInteger(e.earned)) throw Error('Cari hakediş tutarı geçersiz.');
       if(e.type==='adjustment'&&(!Number.isSafeInteger(e.saleDelta)||!Number.isSafeInteger(e.commissionDelta)||!e.note?.trim()))throw Error('Cari düzeltmesi geçersiz.');
       if(e.type==='cheque'&&(!validDate(e.due)||e.due<e.date))throw Error('Cari çek vadesi geçersiz.');
-      if(['clear','reversal'].includes(e.type)&&(!e.target||!d.entries.some(x=>x.id===e.target&&x.id!==e.id)))throw Error('Cari hareket bağlantısı geçersiz.');
+      if(['clear','reversal','settled'].includes(e.type)&&(!e.target||!d.entries.some(x=>x.id===e.target&&x.id!==e.id)))throw Error('Cari hareket bağlantısı geçersiz.');
       if(['customer','cheque','clear','receipt','payout','entitlement'].includes(e.type)&&(!Number.isSafeInteger(e.amount)||e.amount<=0)) throw Error('Cari hareket tutarı geçersiz.');
       if(['receipt','adjustment'].includes(e.type)&&(!Array.isArray(e.allocations)||e.allocations.some(a=>!a.id||!Number.isSafeInteger(a.amount))||total(e.allocations)!==(e.type==='receipt'?e.amount:e.commissionDelta))) throw Error('Cari pay dağılımı geçersiz.');
     }

@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {addEntry,summary} from '../src/cari-domain.js';
+test('settling a received commission cheque changes only its status',()=>{let d={entries:[],history:[],terms:{sale:100000,commission:10000,partners:[{id:'self',name:'Ben',weight:1}]}};d=addEntry(d,{date:'2026-01-01',type:'receipt',method:'cheque',due:'2026-02-01',amount:3000});const e={date:'2026-02-01',type:'settled',target:d.entries[0].id};const before=summary(d);d=addEntry(d,e);assert.deepEqual(summary(d),before);assert.throws(()=>addEntry(d,e));});
