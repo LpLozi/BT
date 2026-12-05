@@ -2,11 +2,13 @@ import React,{useCallback,useEffect,useMemo,useRef,useState}from'react';
 import{createRoot}from'react-dom/client';
 import'./styles.css';
 import ClientTracker from'./clients-entry.jsx';
+import Cari from'./cari.jsx';
+import{emptyCari}from'./cari-domain.js';
 import{clientDefaults}from'./clients-domain.js';
 import{APP_VERSION,TL,acc,accountStats,allTransactions,cat,categorySpend,carryCalc,inCurrentWeek,isReferenced,makeInstallment,next30DaysObligations,normalizeData,pRange,periodRange,periodFor,periodLabel,periodOf,purgeExpiredTrash,sum,today,uid,validAmount}from'./domain.js';
 import{disableSecureStorage,enableSecureStorage,exportBackup,hasSecureStorage,loadPlainData,parseBackup,savePlainData,saveSecureData,unlockSecure}from'./storage.js';
 
-const NAV=[['dash','⌂','Özet'],['tx','⇅','İşlemler'],['plans','◫','Planlar'],['report','▥','Rapor'],['settings','⚙','Ayarlar']];
+const NAV=[['dash','⌂','Özet'],['tx','⇅','İşlemler'],['plans','◫','Planlar'],['report','▥','Rapor'],['cari','▤','Cari'],['settings','⚙','Ayarlar']];
 
 function Boot(){
  const[locked,setLocked]=useState(()=>{try{return hasSecureStorage()}catch{return false}}),[data,setDataState]=useState(null),[saveState,setSaveState]=useState('saved'),[bootError,setBootError]=useState('');
@@ -32,6 +34,7 @@ function App({data,setData,saveState,enableLock,disableLock,lockNow}){
  const[tab,setTab]=useState('dash'),[view,setView]=useState('aylik'),[off,setOff]=useState(0),[modal,setModal]=useState(null),[search,setSearch]=useState(''),[toast,setToast]=useState(null);
  const save=f=>setData(d=>normalizeData({...d,...f(d)}));
  const setClientState=useCallback(update=>setData(d=>({...d,clientTracker:typeof update==='function'?update(d.clientTracker||clientDefaults):update})),[setData]);
+ const setCariState=useCallback(update=>setData(d=>({...d,cari:typeof update==='function'?update(d.cari||emptyCari):update})),[setData]);
  const [currentDay,setCurrentDay]=useState(today);
  useEffect(()=>{const refresh=()=>setCurrentDay(today());const t=setInterval(refresh,60000);window.addEventListener('focus',refresh);return()=>{clearInterval(t);window.removeEventListener('focus',refresh)}},[]);
  const dayFor=(y,m)=>data.settings.overrides?.[`${y}-${m}`]||data.settings.periodDay;
@@ -50,17 +53,18 @@ function App({data,setData,saveState,enableLock,disableLock,lockNow}){
  function setInstallmentStatus(id,status){save(d=>({installments:d.installments.map(i=>i.id===id?{...i,status,completedAt:status==='active'?null:today()}:i)}))}
  function toggleRecurring(id){save(d=>({recurring:d.recurring.map(r=>r.id===id?{...r,active:r.active===false,pausedAt:r.active===false?null:today()}:r)}))}
  function goto(t){setTab(t);window.scrollTo({top:0,behavior:'smooth'})}
- return <div className="appShell">
-  <ClientTracker state={data.clientTracker||clientDefaults} setState={setClientState}/>
+ return <div className={`appShell ${tab==='cari'?'cariMode':''}`}>
+  {tab!=='cari'&&<ClientTracker state={data.clientTracker||clientDefaults} setState={setClientState}/>}
   <header className="appHeader"><div className="brandMark small">BT</div><div className="headText"><b>Budget Tracking</b><span>{view==='aylik'?`${periodLabel(gy,gm)} · ${ps.slice(8)}.${ps.slice(5,7)}–${pe.slice(8)}.${pe.slice(5,7)}`:'Kişisel finans hafızan'}</span></div><span className={`saveDot ${saveState}`} title={saveState==='error'?'Kaydedilemedi':saveState==='saving'?'Kaydediliyor':'Kaydedildi'}>●</span></header>
   <div className="content">
+   {tab==='cari'&&<Cari state={data.cari||emptyCari} setState={setCariState}/>}
    {tab==='dash'&&<Dashboard data={data} list={periodRows} txAll={txAll} view={view} setView={setView} gy={gy} gm={gm} off={off} setOff={setOff} carry={carry} income={income} expense={expense} balance={balance} setModal={setModal} goto={goto}/>} 
    {tab==='tx'&&<Transactions data={data} list={visible} view={view} setView={setView} search={search} setSearch={setSearch} setModal={setModal} trash={trash}/>} 
    {tab==='plans'&&<Plans data={data} setModal={setModal} setInstallmentStatus={setInstallmentStatus} toggleRecurring={toggleRecurring} trash={trash}/>} 
    {tab==='report'&&<Report data={data} list={monthlyRows} txAll={txAll} gy={gy} gm={gm} carry={monthlyCarry}/>} 
    {tab==='settings'&&<Settings data={data} setData={setData} save={save} gy={gy} gm={gm} setModal={setModal} enableLock={enableLock} disableLock={disableLock} lockNow={lockNow} restoreTrash={restoreTrash}/>} 
   </div>
-  <button className="fab" onClick={()=>setModal('tx')}>＋ İşlem</button>
+  {tab!=='cari'&&<button className="fab" onClick={()=>setModal('tx')}>＋ İşlem</button>}
   <nav className="bottomNav">{NAV.map(([id,ic,l])=><button key={id} className={tab===id?'on':''} onClick={()=>goto(id)}><span>{ic}</span><small>{l}</small></button>)}</nav>
   {modal==='tx'&&<TxForm data={data} close={()=>setModal(null)} addTx={addTx} addInst={i=>save(d=>({installments:[i,...d.installments]}))}/>} 
   {modal?.quick&&<TxForm data={data} close={()=>setModal(null)} presetCat={modal.quick.id} addTx={addTx} addInst={i=>save(d=>({installments:[i,...d.installments]}))}/>} 
@@ -107,7 +111,7 @@ function Distribution({data,list}){const rows=categorySpend(list),max=rows[0]?.[
 function BudgetView({data,rows}){const budgetRows=rows.filter(([id])=>Number(data.budgets[id])>0);if(!budgetRows.length)return <section><div className="sectionHead"><h2>Bütçe takibi</h2></div><p className="subtle">Kategori bütçelerini Ayarlar bölümünden tanımladığında burada doluluk oranlarını görürsün.</p></section>;return <section><div className="sectionHead"><h2>Bütçe takibi</h2></div>{budgetRows.map(([id,v])=>{const b=Number(data.budgets[id]),pct=Math.round(v/b*100);return <div className="budgetRow" key={id}><div><b>{cat(data,id).icon} {cat(data,id).label}</b><span className={pct>100?'red':''}>{TL(v)} / {TL(b)}</span></div><em><i className={pct>100?'over':''} style={{width:`${Math.min(100,pct)}%`}}/></em></div>})}</section>}
 function AccountReport({data,list}){return <section><div className="sectionHead"><h2>Hesap bazında</h2></div>{accountStats(data,list).map(a=><div className="miniRow" key={a.id}><span>{a.icon}</span><div><b>{a.name}</b><small>Gider {TL(a.expense)} · Gelir {TL(a.income)}</small></div><strong className={a.net>=0?'green':'red'}>{TL(a.net)}</strong></div>)}</section>}
 
-function Settings({data,setData,save,gy,gm,setModal,enableLock,disableLock,lockNow,restoreTrash}){const key=`${gy}-${gm}`,[msg,setMsg]=useState('');const secure=hasSecureStorage();async function importFile(file){try{const text=await file.text(),next=parseBackup(text,data.clientTracker);setData(next);setMsg('Yedek doğrulandı ve yüklendi.')}catch(e){setMsg(e.message||'Yedek okunamadı.')}}async function setupPin(){const p=prompt('En az 4 haneli bir PIN belirle. Bu PIN unutulursa şifreli verinin kurtarma anahtarı yoktur.');if(!p)return;try{await enableLock(p);setMsg('Uygulama kilidi ve cihaz içi şifreleme açıldı.')}catch(e){setMsg(e.message)}}async function removePin(){if(!confirm('Uygulama kilidi kapatılsın mı? Veriler tekrar normal cihaz depolamasında saklanacak.'))return;try{await disableLock();setMsg('Uygulama kilidi kapatıldı.')}catch(e){setMsg(e.message)}}function deleteEntity(kind,id){if(isReferenced(data,kind,id)){setMsg('Bu kayıt geçmiş işlemlerde kullanılıyor. Veri bütünlüğü için silinmedi.');return}if(kind==='cat')save(d=>({cats:d.cats.filter(c=>c.id!==id),budgets:Object.fromEntries(Object.entries(d.budgets).filter(([k])=>k!==id))}));else save(d=>({accounts:d.accounts.filter(a=>a.id!==id)}))}
+function Settings({data,setData,save,gy,gm,setModal,enableLock,disableLock,lockNow,restoreTrash}){const key=`${gy}-${gm}`,[msg,setMsg]=useState('');const secure=hasSecureStorage();async function importFile(file){try{const text=await file.text(),next=parseBackup(text,data.clientTracker,data.cari);setData(next);setMsg('Yedek doğrulandı ve yüklendi.')}catch(e){setMsg(e.message||'Yedek okunamadı.')}}async function setupPin(){const p=prompt('En az 4 haneli bir PIN belirle. Bu PIN unutulursa şifreli verinin kurtarma anahtarı yoktur.');if(!p)return;try{await enableLock(p);setMsg('Uygulama kilidi ve cihaz içi şifreleme açıldı.')}catch(e){setMsg(e.message)}}async function removePin(){if(!confirm('Uygulama kilidi kapatılsın mı? Veriler tekrar normal cihaz depolamasında saklanacak.'))return;try{await disableLock();setMsg('Uygulama kilidi kapatıldı.')}catch(e){setMsg(e.message)}}function deleteEntity(kind,id){if(isReferenced(data,kind,id)){setMsg('Bu kayıt geçmiş işlemlerde kullanılıyor. Veri bütünlüğü için silinmedi.');return}if(kind==='cat')save(d=>({cats:d.cats.filter(c=>c.id!==id),budgets:Object.fromEntries(Object.entries(d.budgets).filter(([k])=>k!==id))}));else save(d=>({accounts:d.accounts.filter(a=>a.id!==id)}))}
  return <main><div className="pageTitle"><div><small>SİSTEM</small><h1>Ayarlar</h1></div><span className="version">v{APP_VERSION}</span></div>{msg&&<div className="notice">{msg}</div>}<section><h2>Dönem</h2><label>Varsayılan başlangıç günü</label><input type="number" min="1" max="28" value={data.settings.periodDay} onChange={e=>save(d=>({settings:{...d.settings,periodDay:Number(e.target.value)}}))}/><label>{periodLabel(gy,gm)} özel başlangıç günü</label><div className="inline"><input type="number" min="1" max="28" value={data.settings.overrides[key]||data.settings.periodDay} onChange={e=>save(d=>({settings:{...d.settings,overrides:{...d.settings.overrides,[key]:Number(e.target.value)}}}))}/><button onClick={()=>save(d=>{const o={...d.settings.overrides};delete o[key];return{settings:{...d.settings,overrides:o}}})}>Sıfırla</button></div></section>
  <section><div className="sectionHead"><h2>Hesaplar</h2><button className="linkBtn" onClick={()=>setModal('account')}>＋ Ekle</button></div>{data.accounts.map(a=><div className="manageRow" key={a.id}><span>{a.icon}</span><b>{a.name}</b><button onClick={()=>setModal({editAccount:a})}>Düzenle</button>{!['nakit','kart'].includes(a.id)&&<button className="dangerGhost" onClick={()=>deleteEntity('acc',a.id)}>Sil</button>}</div>)}</section>
  <section><div className="sectionHead"><h2>Kategoriler</h2><button className="linkBtn" onClick={()=>setModal('cat')}>＋ Ekle</button></div><div className="manageList">{data.cats.map(c=><div className="manageRow" key={c.id}><span>{c.icon}</span><b>{c.label}</b><small>{c.type==='gider'?'Gider':'Gelir'}</small><button onClick={()=>setModal({editCat:c})}>Düzenle</button>{!defaultIds.has(c.id)&&<button className="dangerGhost" onClick={()=>deleteEntity('cat',c.id)}>Sil</button>}</div>)}</div></section>
@@ -127,3 +131,5 @@ function Empty({text}){return <div className="empty"><span>○</span><p>{text}</
 
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 createRoot(document.getElementById('root')).render(<Boot/>);
+
+

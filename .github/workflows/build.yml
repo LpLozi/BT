@@ -1,6 +1,8 @@
 name: BT Build
 on:
   push:
+    branches: [main, 'codex/cari-*']
+  pull_request:
     branches: [main]
   workflow_dispatch:
 jobs:

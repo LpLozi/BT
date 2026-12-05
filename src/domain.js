@@ -1,4 +1,5 @@
 import{normalizeClientData,validDate}from'./clients-domain.js';
+import{normalizeCari}from'./cari-domain.js';
 export const APP_VERSION='2.2.0';
 export const defaultCategories=[
 ['market','Market','🛒'],['kira','Kira','🏠'],['elektrik','Elektrik','💡'],['su','Su','🚰'],['dogalgaz','Doğalgaz','🔥'],['internet','İnternet','🌐'],['telefon','Telefon','☎️'],['aidat','Aidat','🏢'],['diger_fatura','Diğer Fatura','📄'],['ulasim','Ulaşım','🚗'],['akaryakit','Akaryakıt','⛽'],['saglik','Sağlık','💊'],['eglence','Eğlence','🎬'],['giyim','Giyim','👕'],['restoran','Restoran/Kafe','🍽️'],['egitim','Eğitim','📚'],['abonelik','Abonelik','📱'],['ev_esyasi','Ev Eşyası','🛋️'],['kisisel_bakim','Kişisel Bakım','💇'],['evcil_hayvan','Evcil Hayvan','🐾'],['hediye','Hediye','🎁'],['seyahat','Seyahat','✈️'],['spor','Spor','🏋️'],['vergi_borc','Vergi/Borç','🧾'],['bagis','Bağış','❤️'],['diger_gider','Diğer','➖']
@@ -69,6 +70,7 @@ export function isReferenced(data,kind,id){
 }
 export function purgeExpiredTrash(trash,days=30){const cutoff=Date.now()-days*86400000;return (trash||[]).filter(x=>new Date(x.deletedAt).getTime()>=cutoff)}
 export function normalizeData(raw){
+ if(raw?.cari)normalizeCari(raw.cari);
  for(const key of ['tx','cats','accounts','installments','recurring','trash']){
   if(raw?.[key]!=null&&(!Array.isArray(raw[key])||raw[key].some(x=>!x||typeof x!=='object')))throw new Error('Yedekte geçersiz kayıtlar var. Mevcut veriler korundu.');
  }
@@ -76,3 +78,4 @@ export function normalizeData(raw){
  const d=raw&&typeof raw==='object'?raw:{};const cats=Array.isArray(d.cats)&&d.cats.length?d.cats:defaultCategories;const accounts=Array.isArray(d.accounts)&&d.accounts.length?d.accounts:defaultData.accounts;
  return{...d,...(d.clientTracker?{clientTracker:normalizeClientData(d.clientTracker)}:{}),schemaVersion:2,tx:Array.isArray(d.tx)?d.tx:[],cats,accounts,settings:{periodDay:clampDay(d.settings?.periodDay),overrides:{...(d.settings?.overrides||{})}},installments:Array.isArray(d.installments)?d.installments.map(i=>({...i,status:i.status||'active',items:Array.isArray(i.items)?i.items:[]})):[],recurring:Array.isArray(d.recurring)?d.recurring.map(r=>({...r,active:r.active!==false,...(r.active===false?{pausedAt:r.pausedAt||today()}:{} )})):[],budgets:d.budgets&&typeof d.budgets==='object'?d.budgets:{},trash:purgeExpiredTrash(Array.isArray(d.trash)?d.trash:[]),prefs:{...defaultData.prefs,...(d.prefs||{})}}
 }
+
