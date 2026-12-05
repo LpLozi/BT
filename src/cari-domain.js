@@ -43,14 +43,16 @@ export function summary(deal, on = day()) {
   const sale = terms.sale + total(entries.filter(e=>e.type==='adjustment'),'saleDelta');
   const commission = terms.commission + total(entries.filter(e=>e.type==='adjustment'),'commissionDelta');
   const collected = total(entries.filter(e=>e.type==='customer'||e.type==='clear'));
-  const received = total(entries.filter(e=>e.type==='receipt'));
+  const settled = new Set(entries.filter(e=>e.type==='settled' && e.date<=on).map(e=>e.target));
+  const receipts = entries.filter(e=>e.type==='receipt' && e.date<=on && (e.method!=='cheque'||settled.has(e.id)));
+  const received = total(receipts);
   const earned = total(entries.filter(e=>e.date<=on && ['customer','clear','entitlement','adjustment'].includes(e.type)),'earned');
   const expected = split(terms.commission, terms.partners);
   const partnerIds = new Set(terms.partners.map(p=>p.id));
   for (const e of entries) for (const a of e.allocations||[]) partnerIds.add(a.id);
   const people = [...partnerIds].map(pid=>{
     const person=terms.partners.find(p=>p.id===pid) || deal.history.flatMap(h=>h.terms.partners).find(p=>p.id===pid);
-    const allocated=entries.filter(e=>e.type==='receipt').reduce((s,e)=>s+(e.allocations.find(a=>a.id===pid)?.amount||0),0);
+    const allocated=receipts.reduce((s,e)=>s+(e.allocations.find(a=>a.id===pid)?.amount||0),0);
     const adjustments=entries.filter(e=>e.type==='adjustment').reduce((s,e)=>s+(e.allocations?.find(a=>a.id===pid)?.amount||0),0);
     const paid=total(entries.filter(e=>e.type==='payout'&&e.person===pid));
     return {...person, expected:(expected.find(p=>p.id===pid)?.amount||0)+adjustments, allocated, paid, transfer:allocated-paid};

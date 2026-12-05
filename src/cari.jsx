@@ -127,7 +127,7 @@ function EntryForm({action,deal,summary:s,submit,close,error}) {
     {type==='clear'&&<p className="cariHint">Çekin tamamı satıcının tahsilatına eklenecek.</p>}
     {type==='reversal'&&<p className="cariHint">Hareket hesaplardan çıkarılır, geçmişte açıklamasıyla korunur.</p>}
     {type==='payout'&&<Field label="Hangi çekten veya ödemeden?"><select value={f.source} onChange={e=>change('source',e.target.value)}><option value="">Kaynak belirtmeden</option>{activeEntries(deal).filter(e=>e.type==='receipt').map(e=><option value={e.id} key={e.id}>{receiptLabel(e)}</option>)}</select></Field>}
-    {type==='commissionCheque'&&<p>Her çek için ayrı kayıt gir. Çek teslim tarihinde komisyon alacağından düşer.</p>}
+    {type==='commissionCheque'&&<p>Her çek için ayrı kayıt gir. Çek, “Tahsil edildi” kaydını girdiğinde komisyon alacağından düşer.</p>}
     {type==='payout'&&<Field label="Ortak"><select value={f.person} onChange={e=>change('person',e.target.value)}>{s.people.filter(p=>p.id!=='self').map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
     <div className="cariTwo"><Field label={type==='entitlement'?'Hakediş / ödeme vadesi':'Tarih'}><input required type="date" value={f.date} onChange={e=>change('date',e.target.value)}/></Field>{['commissionCheque','customer','cheque','receipt','payout','entitlement'].includes(type)&&<Field label="Tutar (TL)"><LiraInput autoFocus required value={f.amount} onValue={v=>change('amount',v)} placeholder="20.000,00"/></Field>}</div>
     {type==='commissionCheque'&&<Field label="Çek vadesi"><input required type="date" value={f.due} onChange={e=>change('due',e.target.value)}/></Field>}
