@@ -38,6 +38,11 @@ export function activeEntries(deal) {
   const reversed = new Set(deal.entries.filter(e=>e.type==='reversal').map(e=>e.target));
   return deal.entries.filter(e=>e.type!=='reversal' && !reversed.has(e.id));
 }
+export function payoutSources(deal,on=day()) {
+  const active=activeEntries(deal);
+  const cleared=new Set(active.filter(e=>e.type==='settled' && e.date<=on).map(e=>e.target));
+  return active.filter(e=>e.type==='receipt' && e.date<=on && (e.method!=='cheque'||cleared.has(e.id)));
+}
 export function summary(deal, on = day()) {
   const entries = activeEntries(deal), terms = deal.terms;
   const sale = terms.sale + total(entries.filter(e=>e.type==='adjustment'),'saleDelta');
@@ -47,15 +52,19 @@ export function summary(deal, on = day()) {
   const receipts = entries.filter(e=>e.type==='receipt' && e.date<=on && (e.method!=='cheque'||settled.has(e.id)));
   const received = total(receipts);
   const earned = total(entries.filter(e=>e.date<=on && ['customer','clear','entitlement','adjustment'].includes(e.type)),'earned');
-  const expected = split(terms.commission, terms.partners);
+  const frozenIds=new Set(terms.fixedReceipts||[]);
+  const frozen=entries.filter(e=>e.type==='receipt' && frozenIds.has(e.id));
+  const expected = split(terms.commission-total(frozen), terms.partners);
   const partnerIds = new Set(terms.partners.map(p=>p.id));
+  for (const e of entries) if(e.type==='payout')partnerIds.add(e.person);
   for (const e of entries) for (const a of e.allocations||[]) partnerIds.add(a.id);
   const people = [...partnerIds].map(pid=>{
     const person=terms.partners.find(p=>p.id===pid) || deal.history.flatMap(h=>h.terms.partners).find(p=>p.id===pid);
     const allocated=receipts.reduce((s,e)=>s+(e.allocations.find(a=>a.id===pid)?.amount||0),0);
     const adjustments=entries.filter(e=>e.type==='adjustment').reduce((s,e)=>s+(e.allocations?.find(a=>a.id===pid)?.amount||0),0);
     const paid=total(entries.filter(e=>e.type==='payout'&&e.person===pid));
-    return {...person, expected:(expected.find(p=>p.id===pid)?.amount||0)+adjustments, allocated, paid, transfer:allocated-paid};
+    const preserved=frozen.reduce((sum,r)=>sum+(r.allocations.find(a=>a.id===pid)?.amount||0),0);
+    return {...person, expected:preserved+(expected.find(p=>p.id===pid)?.amount||0)+adjustments, allocated, paid, transfer:allocated-paid};
   });
   const cheques=entries.filter(e=>e.type==='cheque'&&!entries.some(c=>c.type==='clear'&&c.target===e.id));
   const retained = received - total(entries.filter(e=>e.type==='payout' && e.date<=on));
@@ -81,7 +90,8 @@ export function addEntry(deal, input) {
   if (e.type==='entitlement') e.earned=e.amount;
   if(e.type==='receipt'&&e.method==='cheque'&&!validDate(e.due))throw Error('Çek vadesini girin.');
   if(e.type==='payout'&&e.source){
-    const source=active.find(r=>r.type==='receipt'&&r.id===e.source);
+    const source=payoutSources(deal,e.date).find(r=>r.id===e.source);
+    if(!source)throw Error('Ödeme kaynağı bu tarihte tahsil edilmiş olmalı.');
     if(!source||source.amount-total(active.filter(r=>r.type==='payout'&&r.source===e.source))<e.amount)throw Error('Tutar seçilen çek veya ödemenin kalanını aşıyor.');
   }
   if (e.type==='receipt') e.allocations=split(e.amount,deal.terms.partners);
@@ -100,16 +110,21 @@ export function addEntry(deal, input) {
     const target=active.find(x=>x.id===e.target);
     if (!target || !e.note?.trim()) throw Error('Geri alınacak hareket ve açıklama gerekli.');
     if(active.some(x=>x.type==='settled'&&x.target===e.target))throw Error('Önce çek tahsil durumunu geri alın.');
+    if(target.type==='settled'&&active.some(r=>r.type==='payout'&&r.source===target.target))throw Error('Önce bu çekten yapılan ortak ödemesini geri alın.');
     if(target.type==='receipt'&&active.some(r=>r.type==='payout'&&r.source===target.id))throw Error('Önce bu kaynağa bağlı ortak ödemesini geri alın.');
     if (target.type==='cheque'&&active.some(x=>x.type==='clear'&&x.target===target.id)) throw Error('Önce çekin tahsil kaydını geri alın.');
   }
   if (!['customer','cheque','clear','receipt','payout','entitlement','adjustment','reversal','settled'].includes(e.type)) throw Error('Geçersiz hareket türü.');
   return {...deal,entries:[...deal.entries,e]};
 }
-export function updateDeal(deal, patch) {
+export function updateDeal(deal, patch, scope='future') {
   validateTerms(patch.terms);
   if(!patch.title?.trim()||!patch.seller?.trim()||!patch.customer?.trim()) throw Error('İş adı, satıcı ve müşteri gerekli.');
   if(deal.entries.length && (patch.terms.sale!==deal.terms.sale || patch.terms.commission!==deal.terms.commission)) throw Error('Hareket bulunan işte bedelleri Düzeltme bölümünden değiştirin.');
+  const signature=ps=>ps.map(p=>p.id+':'+(p.weight/total(ps,'weight')).toFixed(12)).sort().join('|');
+  const changed=deal.terms && signature(deal.terms.partners)!==signature(patch.terms.partners);
+  const fixedReceipts=changed?(scope==='future'?activeEntries(deal).filter(e=>e.type==='receipt').map(e=>e.id):[]):deal.terms?.fixedReceipts||[];
+  patch={...patch,terms:{...patch.terms,fixedReceipts}};
   return {...deal,...patch,history:deal.terms?[...deal.history,{at:new Date().toISOString(),terms:deal.terms}]:[],entries:deal.entries};
 }
 export function normalizeCari(raw) {
@@ -136,10 +151,20 @@ export function normalizeCari(raw) {
 }
 
 export const personKey=name=>String(name).trim().replace(/\s+/g,' ').toLocaleLowerCase('tr-TR');
+export const contactKey=p=>p.contactId||'legacy:'+personKey(p.name);
+export function contacts(deals){
+  const byId=new Map();
+  for(const d of deals)for(const p of [...d.history.flatMap(h=>h.terms.partners),...d.terms.partners]){
+    if(p.id==='self')continue;
+    const key=contactKey(p);
+    if(!byId.has(key))byId.set(key,{key,name:p.name,context:d.seller+' → '+d.customer});
+  }
+  return [...byId.values()].sort((a,b)=>a.name.localeCompare(b.name,'tr'));
+}
 export function partnerSheet(deals,name){
   const sheet={expected:0,allocated:0,paid:0,transfer:0,rows:[]};
   for(const deal of deals){
-    const people=summary(deal).people.filter(p=>p.id!=='self'&&personKey(p.name)===personKey(name));
+    const people=summary(deal).people.filter(p=>p.id!=='self'&&contactKey(p)===(/^(contact:|legacy:)/.test(name)?name:'legacy:'+personKey(name)));
     if(!people.length)continue;
     const row={deal};
     for(const key of ['expected','allocated','paid','transfer']){

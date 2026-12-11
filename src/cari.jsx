@@ -1,7 +1,7 @@
 import {saleRateLabel,totalRate,remainingRate,saleShares} from './cari-shares.js';
 import {formatLira, ungroupLira} from './cari-input.js';
 import React,{useEffect,useRef,useState} from 'react';
-import {partnerSheet,personKey,emptyCari,id,day,money,amount,rate,summary,addEntry,updateDeal,validateTerms,activeEntries} from './cari-domain.js';
+import {contacts,contactKey,payoutSources,partnerSheet,personKey,emptyCari,id,day,money,amount,rate,summary,addEntry,updateDeal,validateTerms,activeEntries} from './cari-domain.js';
 import './cari.css';
 
 const labels={settled:'Çek tahsil edildi',commissionCheque:'Komisyona çek aldım',customer:'Müşteri ödemesi',cheque:'Çek alındı',clear:'Çek tahsil edildi',receipt:'Komisyon aldım',payout:'Ortağa ödeme',entitlement:'Komisyon hakedişi',adjustment:'Düzeltme',reversal:'Hareket geri alındı'};
@@ -30,7 +30,8 @@ function Stat({label,value}) {return <div className="cariStat"><span>{label}</sp
 export default function Cari({state=emptyCari,setState,onExit}) {
   const [seller,setSeller]=useState(''),[partner,setPartner]=useState(''),[selected,select]=useState(null),[form,setForm]=useState(''),[section,sectionTo]=useState('Satıcılar'),[query,search]=useState('');
   const deals=state.deals, current=deals.find(d=>d.id===selected);
-  const names=Array.from(new Set(deals.flatMap(d=>[...d.terms.partners,...d.history.flatMap(h=>h.terms.partners)].filter(p=>p.id!=='self').map(p=>p.name))));
+  const names=contacts(deals);
+  const contactLabel=k=>{const p=names.find(n=>n.key===k);return p?(names.some(n=>n.key!==k&&personKey(n.name)===personKey(p.name))?p.name+' · '+p.context+' · '+p.key.slice(-5):p.name):''};
   const routes=useRef(new Map()), seq=useRef(0);
   const apply=r=>{setSeller(r.s);setPartner(r.p);select(r.job);setForm(r.form);sectionTo(r.section);search(r.q);window.scrollTo(0,0)};
   const snapshot=()=>({s:seller,p:partner,job:selected,form,section,q:query});
@@ -60,44 +61,47 @@ export default function Cari({state=emptyCari,setState,onExit}) {
     if(form==='new')navigate({s:job.seller,p:'',job:job.id,form:'',section,q:''},true);
   }
   const searchable=v=>textMatch(v,query.trim());
-  const directory=section==='Satıcılar'?deals.map(d=>d.seller):names;
+  const directory=section==='Satıcılar'?deals.map(d=>d.seller):names.map(p=>p.key);
   const entries=[...new Map(directory.map(n=>[personKey(n),n])).values()].sort((a,b)=>a.localeCompare(b,'tr'));
   const row=(key,title,sub,click)=><button key={key} className="cariListItem" onClick={click}><b>{title}</b><small>{sub}</small></button>;
   const report=partner?partnerSheet(deals,partner):null;
-  return <main className="cari"><header className="cariHeading"><div><small>CARİ DEFTERİ</small><h1>{form==='new'?'Yeni iş':current?.title||partner||seller||'Cari'}</h1></div>
+  return <main className="cari"><header className="cariHeading"><div><small>CARİ DEFTERİ</small><h1>{form==='new'?'Yeni iş':current?.title||contactLabel(partner)||seller||'Cari'}</h1></div>
   <button type="button" onClick={back}>← Geri</button>
   {!partner&&!current&&!form&&<button className="primary" onClick={()=>openForm('new')}>＋ Yeni iş</button>}</header>
   {form?<DealForm initial={form==='edit'?current:null} defaultSeller={seller} names={names} deals={deals} save={save} close={back}/>:current?<Deal remove={removeJob} deal={current} save={save} edit={()=>openForm('edit')} key={current.id}/>:<>
   {!seller&&!partner&&<div className="seg">{['Satıcılar','Ortaklar'].map(s=><button key={s} className={section===s?'on':''} onClick={()=>{sectionTo(s);search('')}}>{s}</button>)}</div>}
   <input aria-label="Cari içinde ara" placeholder={seller||partner?'Müşteri veya iş ara…':'İsim ara…'} value={query} onChange={e=>search(e.target.value)}/>
   {report&&<div className="cariStats">{[['Toplam ortaklık payı','expected'],['Fiilen ödenen','paid']].map(([label,key])=><Stat key={key} label={label} value={report[key]}/>)}</div>}
-  <div className="sheetRows">{partner?report.rows.filter(r=>searchable(r.deal.title+' '+r.deal.customer+' '+r.deal.seller)).map(r=>row(r.deal.id,r.deal.seller+' → '+r.deal.customer+(r.deal.invoiceDate?' · '+dateLabel(r.deal.invoiceDate):''),'Pay '+money(r.expected)+' · Ödenen '+money(r.paid),()=>go(r.deal.seller,partner,r.deal.id))):seller?deals.filter(d=>personKey(d.seller)===personKey(seller)&&searchable(d.customer+' '+d.title)).map(d=>row(d.id,d.customer,d.archived?'Arşiv':d.invoiceDate?dateLabel(d.invoiceDate):'',()=>go(seller,'',d.id))):entries.filter(searchable).map(n=>row(n,n,section==='Satıcılar'?'Satıcı carisi':'Ortak carisi',()=>section==='Satıcılar'?go(n):go('',n)))}</div>
+  <div className="sheetRows">{partner?report.rows.filter(r=>searchable(r.deal.title+' '+r.deal.customer+' '+r.deal.seller)).map(r=>row(r.deal.id,r.deal.seller+' → '+r.deal.customer+(r.deal.invoiceDate?' · '+dateLabel(r.deal.invoiceDate):''),'Pay '+money(r.expected)+' · Ödenen '+money(r.paid),()=>go(r.deal.seller,partner,r.deal.id))):seller?deals.filter(d=>personKey(d.seller)===personKey(seller)&&searchable(d.customer+' '+d.title)).map(d=>row(d.id,d.customer,d.archived?'Arşiv':d.invoiceDate?dateLabel(d.invoiceDate):'',()=>go(seller,'',d.id))):entries.filter(n=>searchable(section==='Satıcılar'?n:contactLabel(n))).map(n=>row(n,section==='Satıcılar'?n:contactLabel(n),section==='Satıcılar'?'Satıcı carisi':'Ortak carisi',()=>section==='Satıcılar'?go(n):go('',n)))}</div>
   {!entries.length&&!seller&&!partner&&<p>{section==='Ortaklar'?'Bir işe eklediğin ortak burada görünür.':'İlk satıcı yaprağını açmak için Yeni iş seç.'}</p>}</>}</main>
 }
 function DealForm({initial,deals,save,close,names,defaultSeller}) {
-  const [f,setF]=useState(()=>({title:initial?.title||'',invoiceDate:initial?.invoiceDate||'',seller:initial?.seller||defaultSeller||'',customer:initial?.customer||'',payer:initial?.payer||'',description:initial?.description||'',sale:initial?String(initial.terms.sale/100).replace('.',','):'',commission:initial?String(initial.terms.commission/100).replace('.',','):'',method:initial?'fixed':'rate',mode:initial?.terms.mode||'collection',partners:initial?.terms.partners.map((p,i)=>({...p,percent:i===0?'':saleRateLabel(100*initial.terms.commission/initial.terms.sale*p.weight/initial.terms.partners.reduce((s,x)=>s+x.weight,0))}))||[{id:'self',name:'Ben',percent:''}]}));
+  const [f,setF]=useState(()=>({title:initial?.title||'',invoiceDate:initial?.invoiceDate||'',seller:initial?.seller||defaultSeller||'',customer:initial?.customer||'',payer:initial?.payer||'',description:initial?.description||'',sale:initial?String(initial.terms.sale/100).replace('.',','):'',commission:initial?String(initial.terms.commission/100).replace('.',','):'',method:initial?'fixed':'rate',mode:initial?.terms.mode||'collection',partners:initial?.terms.partners.map((p,i)=>({...p,contactId:i?contactKey(p):undefined,percent:i===0?'':saleRateLabel(100*initial.terms.commission/initial.terms.sale*p.weight/initial.terms.partners.reduce((s,x)=>s+x.weight,0))}))||[{id:'self',name:'Ben',percent:''}]}));
   const [error,setError]=useState('');const locked=!!initial?.entries.length;
   const change=(k,v)=>setF(x=>({...x,[k]:v}));
   const overall=totalRate(f);
+  const [scope,setScope]=useState('future');
   const own=f.partners[0].percent || remainingRate(overall,f.partners);
   function submit(e) {e.preventDefault();setError('');try {
     const sale=amount(f.sale),commission=f.method==='rate'?Math.round(sale*rate(f.commission)/10000):amount(f.commission);
     const partners=f.partners.length===1?[{id:'self',name:f.partners[0].name.trim(),weight:1}]:saleShares(overall,f.partners.map((p,i)=>i===0?{...p,percent:own}:p));
+    for(const p of partners.filter(p=>p.id!=='self')){const input=f.partners.find(x=>x.id===p.id);p.contactId=input.contactId||'contact:'+p.id;}
+    if(new Set(partners.filter(p=>p.id!=='self').map(contactKey)).size!==partners.length-1)throw Error('Aynı ortak bu işte iki kez seçilmiş.');
     const terms=validateTerms({sale,commission,mode:'manual',partners,saleShares:true});
     const patch={invoiceDate:f.invoiceDate,title:initial?.title||f.seller.trim()+' → '+f.customer.trim(),seller:f.seller.trim(),customer:f.customer.trim(),payer:f.payer.trim()||f.seller.trim(),description:f.description.trim(),terms};
     const base=initial||{id:id(),entries:[],history:[],createdAt:new Date().toISOString(),archived:false};
-    save(updateDeal(base,{...patch}));
+    save(updateDeal(base,{...patch},scope));
   }catch(err){setError(err.message)}}
   return <form className="cariPanel" onSubmit={submit}><div className="cariHeading"><h2>{initial?'İşi düzenle':'Yeni iş'}</h2><button type="button" onClick={close}>Vazgeç</button></div>
     <div className="cariTwo"><Field label="Satıcı / işi veren"><input required list="cari-sellers" value={f.seller} onChange={e=>change('seller',e.target.value)}/><datalist id="cari-sellers">{[...new Set(deals.map(d=>d.seller))].map(s=><option key={s} value={s}/>)}</datalist></Field><Field label="Müşteri / işi alan"><input required list="cari-customers" value={f.customer} onChange={e=>change('customer',e.target.value)}/><datalist id="cari-customers">{[...new Set(deals.map(d=>d.customer))].map(s=><option key={s} value={s}/>)}</datalist></Field></div>
     <div className="cariTwo"><Field label="İş bedeli (TL)"><LiraInput required disabled={locked} value={f.sale} onValue={v=>change('sale',v)}/></Field><Field label="Toplam komisyon"><div className="cariInline">{f.method==='fixed'?<LiraInput required aria-label="Komisyon tutarı veya oranı" disabled={locked} value={f.commission} onValue={v=>change('commission',v)}/>:<input required aria-label="Komisyon tutarı veya oranı" inputMode="decimal" disabled={locked} value={f.commission} onChange={e=>change('commission',e.target.value)}/>}<select aria-label="Komisyon birimi" disabled={locked} value={f.method} onChange={e=>change('method',e.target.value)}><option value="fixed">TL</option><option value="rate">%</option></select></div></Field></div>
     {commissionPreview(f)&&<p>Satış üzerinden toplam komisyon: <strong>{commissionPreview(f)}</strong></p>}
     {locked&&<p className="cariHint">Bedel değişikliği için iş kartındaki Düzeltme işlemini kullan.</p>}
-    <Field label="Fatura / sevk tarihi"><input type="date" value={f.invoiceDate} onChange={e=>change('invoiceDate',e.target.value)}/></Field><datalist id="ortak-adlari">{names.map(n=><option key={n} value={n}/>)}</datalist>
+    <Field label="Fatura / sevk tarihi"><input type="date" value={f.invoiceDate} onChange={e=>change('invoiceDate',e.target.value)}/></Field>
     <div className="cariHeading"><h3>Komisyonun paylaşımı</h3><button type="button" onClick={()=>change('partners',[...f.partners,{id:id(),name:'',percent:''}])}>＋ Ortak</button></div>
     <p className="cariHint">Payları satış bedeli üzerinden gir. Toplam komisyon oranı: %{saleRateLabel(overall)||'—'}.</p>
-    {f.partners.map((p,i)=><div className="cariPartnerEdit" key={p.id}><Field label={p.id==='self'?'Benim adım':'Ortak adı'}><input required list={i?'ortak-adlari':undefined} value={p.name} onChange={e=>change('partners',f.partners.map((x,j)=>j===i?{...x,name:e.target.value}:x))}/></Field><Field label="Satıştan pay (%)"><input required inputMode="decimal" value={i===0?own:p.percent} onChange={e=>change('partners',f.partners.map((x,j)=>j===i?{...x,percent:e.target.value}:x))}/></Field>{p.id!=='self'&&<button type="button" aria-label={`${p.name||'Ortak'} kaldır`} onClick={()=>change('partners',f.partners.filter(x=>x.id!==p.id))}>×</button>}</div>)}
-    {locked&&<p className="cariHint">Yeni paylaşım sonraki komisyon tahsilatlarına uygulanır. Eski tahsilatların payları korunur.</p>}
+    {f.partners.map((p,i)=><div className="cariPartnerEdit" key={p.id}><Field label={p.id==='self'?'Benim adım':'Ortak adı'}>{i>0&&<select aria-label="Kayıtlı ortak" value={p.contactId||''} onChange={e=>{const c=names.find(n=>n.key===e.target.value);change('partners',f.partners.map((x,j)=>j===i?{...x,id:initial?.terms.partners.some(old=>old.id===x.id)?id():x.id,contactId:c?.key,name:c?.name||''}:x))}}><option value="">Yeni kişi oluştur</option>{names.map(c=><option key={c.key} value={c.key}>{c.name} · {c.context} · {c.key.slice(-5)}</option>)}</select>}<input required readOnly={!!p.contactId} value={p.name} onChange={e=>change('partners',f.partners.map((x,j)=>j===i?{...x,name:e.target.value}:x))}/></Field><Field label="Satıştan pay (%)"><input required inputMode="decimal" value={i===0?own:p.percent} onChange={e=>change('partners',f.partners.map((x,j)=>j===i?{...x,percent:e.target.value}:x))}/></Field>{p.id!=='self'&&<button type="button" aria-label={`${p.name||'Ortak'} kaldır`} onClick={()=>change('partners',f.partners.filter(x=>x.id!==p.id))}>×</button>}</div>)}
+    {locked&&<Field label="Oran değişikliği"><select value={scope} onChange={e=>setScope(e.target.value)}><option value="future">Bugünden itibaren — kayıtlı tahsilat ve çeklerin payını koru</option><option value="correction">İlk anlaşmayı düzelt — toplam hakkı yeni oranla hesapla</option></select></Field>}
     {error&&<p role="alert" className="cariError">{error}</p>}<button className="primary" type="submit">İşi kaydet</button>
   </form>;
 }
@@ -110,6 +114,7 @@ function Deal({deal,save,edit,remove}) {
     <p className="cariHint">Komisyon / iş bedeli: %{(s.commission/s.sale*100).toLocaleString('tr-TR',{maximumFractionDigits:4})}</p>
     <div className="cariStats"><Stat label="İş bedeli" value={s.sale}/><Stat label="Toplam komisyon" value={s.commission}/><Stat label="Toplam tahsil edilen komisyon" value={s.received}/><Stat label="Kalan toplam komisyon" value={s.remaining}/></div>
     {deal.invoiceDate&&<p>Fatura / sevk: {dateLabel(deal.invoiceDate)}</p>}
+    {active.some(e=>e.type==='entitlement')&&<Stat label="Vadesi gelmiş, tahsil edilmemiş komisyon" value={Math.max(0,s.due)}/>}
     {!deal.archived&&<div className="cariActions">{['receipt','commissionCheque','entitlement',...(s.people.length>1?['payout']:[]),'adjustment'].map(type=><button key={type} className={type==='receipt'?'primary':''} onClick={()=>{setError('');setAction({type})}}>＋ {labels[type]}</button>)}</div>}
     {action&&<EntryForm key={`${action.type}-${action.target||''}`} action={action} deal={deal} summary={s} submit={record} close={()=>{setAction(null);setError('')}} error={error}/>}
     {s.people.length>1&&<div className="cariShares">{s.people.map(p=><section key={p.id} className="cariShare"><h3>{p.id==='self'?`${p.name} · Benim payım`:p.name}</h3><Stat label="Anlaşılan pay" value={p.expected}/>{p.id==='self'?<Stat label="Bende kalan tahsilat" value={s.retained}/>:<Stat label="Ortağa ödenen" value={p.paid}/>}</section>)}</div>}
@@ -134,7 +139,7 @@ function EntryForm({action,deal,summary:s,submit,close,error}) {
     {type==='cheque'&&<p className="cariHint">Çek teslimi tahsilat sayılmaz. Para ödendiğinde “Tahsil edildi” işlemini kullan.</p>}
     {type==='clear'&&<p className="cariHint">Çekin tamamı satıcının tahsilatına eklenecek.</p>}
     {type==='reversal'&&<p className="cariHint">Hareket hesaplardan çıkarılır, geçmişte açıklamasıyla korunur.</p>}
-    {type==='payout'&&<Field label="Hangi çekten veya ödemeden?"><select value={f.source} onChange={e=>change('source',e.target.value)}><option value="">Kaynak belirtmeden</option>{activeEntries(deal).filter(e=>e.type==='receipt').map(e=><option value={e.id} key={e.id}>{receiptLabel(e)}</option>)}</select></Field>}
+    {type==='payout'&&<Field label="Hangi çekten veya ödemeden?"><select value={f.source} onChange={e=>change('source',e.target.value)}><option value="">Kaynak belirtmeden</option>{payoutSources(deal,f.date).map(e=><option value={e.id} key={e.id}>{receiptLabel(e)}</option>)}</select></Field>}
     {type==='commissionCheque'&&<p>Her çek için ayrı kayıt gir. Çek, “Tahsil edildi” kaydını girdiğinde komisyon alacağından düşer.</p>}
     {type==='payout'&&<Field label="Ortak"><select value={f.person} onChange={e=>change('person',e.target.value)}>{s.people.filter(p=>p.id!=='self').map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
     <div className="cariTwo"><Field label={type==='entitlement'?'Hakediş / ödeme vadesi':'Tarih'}><input required type="date" value={f.date} onChange={e=>change('date',e.target.value)}/></Field>{['commissionCheque','customer','cheque','receipt','payout','entitlement'].includes(type)&&<Field label="Tutar (TL)"><LiraInput autoFocus required value={f.amount} onValue={v=>change('amount',v)} placeholder="20.000,00"/></Field>}</div>
