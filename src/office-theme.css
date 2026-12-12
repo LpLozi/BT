@@ -51,3 +51,8 @@ button.primary,.fab,.clientPrimary,.progress i,em i{background:#203d5d;color:whi
 @media (max-width:999px) {
   .bottomNav button small {font-size:11px;color:inherit}
 }
+
+.settingsDisclosure {padding-block:0}
+.settingsDisclosure summary {padding:12px 0;min-height:44px;font-weight:600;cursor:pointer}
+.settingsDisclosure details[open] {padding-bottom:12px}
+.settingsDisclosure .sectionHead {justify-content:flex-end}
