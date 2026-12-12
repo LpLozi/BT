@@ -9,10 +9,15 @@ label,small,.cariField>span,.cariStat span,.cariTitle small,.cariTitle p,.cariHi
 section,.modal,.clientModal,.kpiCard,.balanceHero,.memory,.planCard,.quickGrid button,.accountStrip>div,.memoryList>div,.cariStats .cariStat,.cariPanel,.cariShare,.cari button.cariListItem,.clientCard,.clientKpi,.clientSettings,.clientInfo,.clientHero,.periodRow,.expenseRow{background:#fff;color:#202a36;border:1px solid #e1e5ea;border-radius:8px;box-shadow:var(--shadow)}
 h1,.cariTitle h1,.pageTitle h1{font-size:25px;letter-spacing:-.55px;font-weight:680}h2{letter-spacing:-.4px}
 .seg,.bottomNav,.search,.cariSubstats,.cariEntry,.localBadge,.periodPill,.version,.txIcon,.hint,.notice,.progress,em,.clientLoadMore,.rowActions button,.balanceHero>button{background:#eef3f7;color:#203d5d;border-color:#d2d8e0}
-.seg button,.bottomNav button,.clientLauncher{color:#47596e}.seg button.on,.bottomNav button.on,.cari button.cariListItem.selected{background:#dfe9f2;color:#18344f}
+.seg button,.bottomNav button{color:#47596e}.seg button.on,.bottomNav button.on,.cari button.cariListItem.selected{background:#dfe9f2;color:#18344f}
 button.primary,.fab,.clientPrimary,.progress i,em i{background:#203d5d;color:white;border-radius:6px}.bottomNav{background:white}.bottomNav button{background:transparent}
 .green,.status.paid{color:#406950}.red,.dangerGhost,.cariError,.status.late{color:#994c45}.dangerGhost,.cariError,.status.late{background:#fff2f0}.status.paid{background:#edf5f0}.status.partial,.status.due{color:#8a6531;background:#fff7ea}.status.upcoming{background:#eef3f7;color:#203d5d}
 .sheetRows{display:grid;gap:8px;margin:14px 0}.cari .sheetRows button{padding:12px 16px;min-height:48px}.cari .cariLedgerRow{border-color:#e1e5ea}.cari .cariReversed{opacity:.7}
-@media(min-width:1000px){.appShell,.appShell.cariMode{margin:0 0 0 212px;max-width:none}.appHeader,.cariMode .appHeader{max-width:none}.bottomNav{position:fixed;inset:0 auto 0 0;transform:none;width:212px;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:76px 12px 12px!important;background:#182b41;border:0}.bottomNav button{color:#c8d4e3;flex-direction:row;align-items:center;gap:10px;padding:10px;border-radius:5px}.bottomNav button small{font-size:13px;color:inherit}.bottomNav button.on{background:#27425f;color:white;box-shadow:inset 2px 0 #a4bfdc}.clientLauncher{left:12px;bottom:20px;transform:none;width:188px;color:white}.content main{max-width:960px}.fab{left:auto;right:32px;transform:none}}
+@media(min-width:1000px){.appShell,.appShell.cariMode{margin:0 0 0 212px;max-width:none}.appHeader,.cariMode .appHeader{max-width:none}.bottomNav{position:fixed;inset:0 auto 0 0;transform:none;width:212px;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:76px 12px 12px;overflow-y:auto;background:#182b41;border:0}.bottomNav button{color:#c8d4e3;flex-direction:row;align-items:center;gap:10px;padding:10px;border-radius:5px}.bottomNav button small{font-size:13px;color:inherit}.bottomNav button.on{background:#27425f;color:white;box-shadow:inset 2px 0 #a4bfdc}.content main{max-width:960px}.fab{left:auto;right:32px;transform:none}}
 
 .deleteDealDialog{color:var(--text);background:white;border:1px solid var(--line);border-radius:8px;padding:22px;width:min(440px,92vw);box-shadow:0 12px 48px #182b4133}.deleteDealDialog::backdrop{background:#182b4177}.deleteDealDialog .cariInline{justify-content:flex-end;flex-wrap:wrap}.deleteDealConfirm{background:#873d38;color:white}
+
+.memory summary {
+  cursor: pointer;
+  font-weight: 600;
+}

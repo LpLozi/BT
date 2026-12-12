@@ -33,6 +33,7 @@ function Splash(){return <div className="splash"><div className="brandMark">BT</
 function LockScreen({unlock}){const[p,setP]=useState(''),[err,setErr]=useState('');async function go(){setErr('');if(!await unlock(p))setErr('PIN yanlış.')}return <div className="lock"><div className="brandMark">BT</div><h1>BT Kilitli</h1><p>Finans verilerin cihazda şifreli saklanıyor.</p><input autoFocus type="password" inputMode="numeric" placeholder="PIN" value={p} onChange={e=>setP(e.target.value)} onKeyDown={e=>e.key==='Enter'&&go()}/>{err&&<div className="errorText">{err}</div>}<button className="primary" onClick={go}>Kilidi Aç</button><small>PIN unutulursa şifreli verinin kurtarma anahtarı yoktur.</small></div>}
 
 function App({data,setData,saveState,enableLock,disableLock,lockNow}){
+ const [clientsOpen, setClientsOpen] = useState(false);
  const[tab,setTab]=useState('dash'),[view,setView]=useState('aylik'),[off,setOff]=useState(0),[modal,setModal]=useState(null),[search,setSearch]=useState(''),[toast,setToast]=useState(null);
  const save=f=>setData(d=>normalizeData({...d,...f(d)}));
  const setClientState=useCallback(update=>setData(d=>({...d,clientTracker:typeof update==='function'?update(d.clientTracker||clientDefaults):update})),[setData]);
@@ -56,7 +57,7 @@ function App({data,setData,saveState,enableLock,disableLock,lockNow}){
  function toggleRecurring(id){save(d=>({recurring:d.recurring.map(r=>r.id===id?{...r,active:r.active===false,pausedAt:r.active===false?null:today()}:r)}))}
  function goto(t){setTab(t);window.scrollTo({top:0,behavior:'smooth'})}
  return <div className={`appShell ${tab==='cari'?'cariMode':''}`}>
-  {tab!=='cari'&&<ClientTracker state={data.clientTracker||clientDefaults} setState={setClientState}/>}
+  <ClientTracker open={clientsOpen} onClose={()=>setClientsOpen(false)} state={data.clientTracker||clientDefaults} setState={setClientState}/>
   <header className="appHeader"><div className="brandMark small">BT</div><div className="headText"><b>Budget Tracking</b><span>{view==='aylik'?`${periodLabel(gy,gm)} · ${ps.slice(8)}.${ps.slice(5,7)}–${pe.slice(8)}.${pe.slice(5,7)}`:'Kişisel finans hafızan'}</span></div><span className={`saveDot ${saveState}`} title={saveState==='error'?'Kaydedilemedi':saveState==='saving'?'Kaydediliyor':'Kaydedildi'}>●</span></header>
   <div className="content">
    {tab==='cari'&&<Cari onExit={()=>goto('dash')} state={data.cari||emptyCari} setState={setCariState}/>}
@@ -67,7 +68,9 @@ function App({data,setData,saveState,enableLock,disableLock,lockNow}){
    {tab==='settings'&&<Settings data={data} setData={setData} save={save} gy={gy} gm={gm} setModal={setModal} enableLock={enableLock} disableLock={disableLock} lockNow={lockNow} restoreTrash={restoreTrash}/>} 
   </div>
   {tab!=='cari'&&<button className="fab" onClick={()=>setModal('tx')}>＋ İşlem</button>}
-  <nav className="bottomNav">{NAV.map(([id,ic,l])=><button key={id} className={tab===id?'on':''} onClick={()=>goto(id)}><span>{ic}</span><small>{l}</small></button>)}</nav>
+  <nav className="bottomNav">{NAV.map(([id,ic,l])=><button key={id} className={tab===id?'on':''} onClick={()=>goto(id)}><span>{ic}</span><small>{l}</small></button>)}
+   <button onClick={()=>setClientsOpen(true)} aria-label="Müvekkiller"><span>⚖</span><small>Müvekkil</small></button>
+  </nav>
   {modal==='tx'&&<TxForm data={data} close={()=>setModal(null)} addTx={addTx} addInst={i=>save(d=>({installments:[i,...d.installments]}))}/>} 
   {modal?.quick&&<TxForm data={data} close={()=>setModal(null)} presetCat={modal.quick.id} addTx={addTx} addInst={i=>save(d=>({installments:[i,...d.installments]}))}/>} 
   {modal?.editTx&&<TxForm data={data} close={()=>setModal(null)} initial={modal.editTx} update={updateTx}/>} 
@@ -86,8 +89,8 @@ function KPI({title,value,tone,sub}){return <div className="kpiCard"><small>{tit
 function Dashboard({data,list,txAll,view,setView,gy,gm,off,setOff,carry,income,expense,balance,setModal,goto}){
  const insights=makeInsights(data,list,txAll,gy,gm),topCats=mostUsedCategories(data),accounts=accountStats(data,list).slice(0,3),next=next30DaysObligations(data).slice(0,3);
  return <main><PeriodControls {...{view,setView,gy,gm,off,setOff}}/><section className="balanceHero"><div><small>Net bakiye</small><h1 className={balance>=0?'green':'red'}>{TL(balance)}</h1>{carry>0&&<span>↪ {TL(carry)} devretti</span>}</div><button onClick={()=>goto('report')}>Rapor →</button><div className="heroGrid"><KPI title="Gelir" value={TL(income+carry)} tone="green"/><KPI title="Gider" value={TL(expense)} tone="red"/></div></section>
- <section className="memory"><div className="sectionHead"><div><small>BT HAFIZA</small><h2>Bu dönem ne oluyor?</h2></div><span className="localBadge">Cihazında hesaplanır</span></div><div className="memoryList">{insights.map((x,i)=><div key={i}><span>{x.icon}</span><p>{x.text}</p></div>)}</div></section>
- <section><div className="sectionHead"><h2>Hızlı ekle</h2><button className="linkBtn" onClick={()=>setModal('tx')}>Tümü</button></div><div className="quickGrid">{topCats.map(c=><button key={c.id} onClick={()=>setModal({quick:c})}><span>{c.icon}</span><small>{c.label}</small></button>)}<button onClick={()=>setModal('tx')}><span>＋</span><small>İşlem</small></button><button onClick={()=>setModal('rec')}><span>↻</span><small>Düzenli</small></button></div></section>
+ <section className="memory"><details><summary>Dönem değerlendirmesi</summary><div className="memoryList">{insights.map((x,i)=><div key={i}><span>{x.icon}</span><p>{x.text}</p></div>)}</div></details></section>
+ <section><div className="sectionHead"><h2>Hızlı ekle</h2></div><div className="quickGrid">{topCats.map(c=><button key={c.id} onClick={()=>setModal({quick:c})}><span>{c.icon}</span><small>{c.label}</small></button>)}<button onClick={()=>setModal('rec')}><span>↻</span><small>Düzenli</small></button></div></section>
  {accounts.length>0&&<section><div className="sectionHead"><h2>Hesap görünümü</h2><button className="linkBtn" onClick={()=>goto('settings')}>Yönet</button></div><div className="accountStrip">{accounts.map(a=><div key={a.id}><span>{a.icon}</span><small>{a.name}</small><b className={a.net>=0?'green':'red'}>{TL(a.net)}</b></div>)}</div></section>}
  {next.length>0&&<section><div className="sectionHead"><h2>Önündeki 30 gün</h2><button className="linkBtn" onClick={()=>goto('plans')}>Planlar</button></div>{next.map(t=><div className="miniRow" key={t.id}><span>{cat(data,t.cat).icon}</span><div><b>{t.note?.replace(' · otomatik','')}</b><small>{t.date}</small></div><strong>{TL(t.amount)}</strong></div>)}</section>}
  <Distribution data={data} list={list}/><TxList data={data} list={list.slice(0,6)} compact/>
