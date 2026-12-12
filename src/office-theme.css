@@ -21,3 +21,33 @@ button.primary,.fab,.clientPrimary,.progress i,em i{background:#203d5d;color:whi
   cursor: pointer;
   font-weight: 600;
 }
+
+.spendDetails summary,.spendDetails p {display:flex;align-items:center;gap:8px}
+.spendDetails summary {cursor:pointer;min-height:40px}
+.spendDetails strong {margin-left:auto;white-space:nowrap}
+.spendDetails p {margin:0;padding:6px 12px;overflow-wrap:anywhere}
+.spendDetails[open] summary>span:last-child {transform:rotate(180deg)}
+
+@media screen {
+  body, .clientOverlay {font-size:13px;line-height:1.45}
+  .headText b,.clientHeader b {font-size:13px}
+  .pageTitle h1,.cariTitle h1,.clientPageTitle h1,.lock h1 {font-size:19px}
+  .balanceHero h1 {font-size:26px;line-height:1.2}
+  .clientHero h2,.cariHeading h2 {font-size:18px}
+  section h2,.modalHead h2,.clientModalHead h2,.clientSectionHead h2,
+  .cariPanel h2,.deleteDealDialog h2 {font-size:15px}
+  .cari h3,.cariShare .cariStat strong,.cariSubstats strong {font-size:13px}
+  .kpiCard b,.clientKpi b,.expenseToolbar b,.cariStats .cariStat strong {font-size:14px}
+  .clientCard strong,.periodRow strong {font-size:13px}
+  .cariListItem,.cariField,.cariDescription,.spendDetails summary,.spendDetails p {font-size:12px}
+  .appShell button.primary,.fab,.deleteDealDialog button {font-size:12px}
+  .splash b {font-size:16px}
+  .lock input {font-size:16px}
+}
+
+.headerSettings {width:44px;height:44px;padding:0;background:transparent;color:#fff;font-size:18px}
+.headerSettings[aria-current="page"] {background:#324c68}
+.bottomNav button {min-height:44px}
+@media (max-width:999px) {
+  .bottomNav button small {font-size:11px;color:inherit}
+}
